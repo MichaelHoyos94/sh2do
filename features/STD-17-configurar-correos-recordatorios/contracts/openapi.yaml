@@ -1,0 +1,136 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-17 Configurar correos de recordatorios
+  version: 1.0.0
+  description: |
+    Preferencias de notificación del usuario de la sesión. Por ahora solo una: recibir o no los
+    **correos de recordatorio** (RN-REM-6). Activa por defecto.
+
+    Desactivarla **solo** detiene los correos de recordatorio. Siguen llegando:
+    - las notificaciones internas de los recordatorios (STD-16);
+    - los correos de la cuenta (verificación, recuperación y cambio de contraseña);
+    - los correos importantes de planes: cambios y cancelación (STD-26, RN-PLA-7).
+
+    La preferencia se evalúa cuando el recordatorio se procesa (STD-16). Un correo ya creado
+    antes de desactivarla no se cancela.
+
+    Requiere sesión (Bearer); no requiere correo verificado.
+
+    **Errores**: `application/problem+json` (RFC 9457) con `code` estable; `title`, `detail` y `message` en español.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: users
+
+security:
+  - bearerAuth: []
+
+paths:
+  /users/me/preferences:
+    get:
+      tags: [users]
+      operationId: getMyPreferences
+      summary: Consultar mis preferencias de notificación
+      description: Sin preferencias guardadas devuelve los valores por defecto (`emailRemindersEnabled = true`) y no escribe nada.
+      responses:
+        '200':
+          description: Las preferencias del usuario.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserPreferences' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+    patch:
+      tags: [users]
+      operationId: updateMyPreferences
+      summary: Cambiar mis preferencias de notificación
+      description: Idempotente. Guarda la preferencia (crea la fila la primera vez) y devuelve el estado guardado.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateUserPreferencesRequest' }
+      responses:
+        '200':
+          description: Las preferencias guardadas.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserPreferences' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequest:
+      description: JSON mal formado o cuerpo demasiado grande (`VALIDATION_ERROR`, sin lista de campos).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthenticated:
+      description: Sin sesión o con un access token inválido o vencido (`UNAUTHENTICATED`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationError:
+      description: |
+        Datos inválidos (`VALIDATION_ERROR`), con un error por campo. Campos y mensajes:
+        - `emailRemindersEnabled`: "Indica si quieres recibir los recordatorios por correo." (falta o no es booleano)
+        - cualquier otro campo: "Campo no permitido."
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/validation-error
+            title: Datos inválidos
+            status: 422
+            detail: Revisa los campos marcados.
+            code: VALIDATION_ERROR
+            errors:
+              - field: emailRemindersEnabled
+                message: Indica si quieres recibir los recordatorios por correo.
+
+  schemas:
+    UserPreferences:
+      type: object
+      required: [emailRemindersEnabled]
+      properties:
+        emailRemindersEnabled:
+          type: boolean
+          description: Recibir los recordatorios también por correo. `true` por defecto.
+
+    UpdateUserPreferencesRequest:
+      type: object
+      additionalProperties: false
+      required: [emailRemindersEnabled]
+      properties:
+        emailRemindersEnabled: { type: boolean }
+
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHENTICATED
+            - INTERNAL_ERROR
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }

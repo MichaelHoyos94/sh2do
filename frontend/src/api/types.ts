@@ -4,6 +4,7 @@ import type { components as std9 } from './generated/std-9';
 import type { components as std10 } from './generated/std-10';
 import type { components as std11 } from './generated/std-11';
 import type { components as std15 } from './generated/std-15';
+import type { components as std17 } from './generated/std-17';
 
 export type User = components['schemas']['User'];
 export type AuthSession = components['schemas']['AuthSession'];
@@ -30,3 +31,6 @@ export type TagRequest = std10['schemas']['TagRequest'];
 export type Reminder = std15['schemas']['Reminder'];
 export type TaskReminders = std15['schemas']['TaskReminders'];
 export type SetTaskRemindersRequest = std15['schemas']['SetTaskRemindersRequest'];
+
+export type UserPreferences = std17['schemas']['UserPreferences'];
+export type UpdateUserPreferencesRequest = std17['schemas']['UpdateUserPreferencesRequest'];

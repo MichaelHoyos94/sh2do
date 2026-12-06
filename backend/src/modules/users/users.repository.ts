@@ -14,6 +14,16 @@ export const usersRepository = {
   findEmailRemindersEnabled: async (userId: number, db: Db = prisma) =>
     (await db.userPreference.findUnique({ where: { userId } }))?.emailRemindersEnabled ?? null,
 
+  /** `upsert` por `userId` (único): dos PATCH simultáneos no crean filas duplicadas. */
+  upsertEmailRemindersEnabled: async (userId: number, enabled: boolean, db: Db = prisma) =>
+    (
+      await db.userPreference.upsert({
+        where: { userId },
+        create: { userId, emailRemindersEnabled: enabled },
+        update: { emailRemindersEnabled: enabled },
+      })
+    ).emailRemindersEnabled,
+
   updatePassword: (id: number, passwordHash: string, db: Db = prisma) =>
     db.user.update({ where: { id }, data: { passwordHash } }),
 
