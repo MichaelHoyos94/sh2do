@@ -2,7 +2,16 @@ import { Router, type RequestHandler } from 'express';
 import { AppError } from '../../shared/http/problem.js';
 import { validateBody, validateQuery } from '../../shared/http/validate.js';
 import { requireAuth } from '../auth/require-auth.middleware.js';
-import { createTask, getTask, listTasks, setTaskStatus, updateTask } from './tasks.controller.js';
+import { setRemindersSchema } from '../reminders/reminders.schemas.js';
+import {
+  createTask,
+  getTask,
+  getTaskReminders,
+  listTasks,
+  setTaskReminders,
+  setTaskStatus,
+  updateTask,
+} from './tasks.controller.js';
 import {
   createTaskSchema,
   listTasksQuerySchema,
@@ -32,4 +41,11 @@ tasksRoutes.put(
   validateTaskId,
   validateBody(setTaskStatusSchema),
   setTaskStatus,
+);
+tasksRoutes.get('/:taskId/reminders', validateTaskId, getTaskReminders);
+tasksRoutes.put(
+  '/:taskId/reminders',
+  validateTaskId,
+  validateBody(setRemindersSchema),
+  setTaskReminders,
 );

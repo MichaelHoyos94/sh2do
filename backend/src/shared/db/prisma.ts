@@ -17,3 +17,7 @@ export const prisma = new PrismaClient({ adapter });
 
 /** Cliente normal o de transacción: los repositorios aceptan ambos. */
 export type Db = PrismaClient | Prisma.TransactionClient;
+
+/** Ejecuta `fn` en una transacción; los repositorios reciben el `tx` como su `Db`. */
+export const runInTransaction = <T>(fn: (tx: Db) => Promise<T>): Promise<T> =>
+  prisma.$transaction((tx) => fn(tx));

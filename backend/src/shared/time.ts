@@ -31,3 +31,19 @@ export const stringToDateColumn = (value: string | null): Date | null =>
 /** Valor para una columna TIME de Prisma a partir de `HH:mm`. */
 export const stringToTimeColumn = (value: string | null): Date | null =>
   value ? new Date(`1970-01-01T${value}:00.000Z`) : null;
+
+const MINUTES_PER_DAY = 1440;
+
+/**
+ * Instante de un recordatorio (STD-15 R-06). Un múltiplo de 1440 min resta días de calendario
+ * en la zona de la ocurrencia ("1 día antes" conserva la hora local aunque cambie el horario);
+ * el resto resta minutos reales.
+ */
+export function reminderInstant(scheduledAtUtc: Date, zone: string, minutesBefore: number): Date {
+  const at = DateTime.fromJSDate(scheduledAtUtc, { zone });
+  const before =
+    minutesBefore % MINUTES_PER_DAY === 0
+      ? at.minus({ days: minutesBefore / MINUTES_PER_DAY })
+      : at.minus({ minutes: minutesBefore });
+  return before.toJSDate();
+}

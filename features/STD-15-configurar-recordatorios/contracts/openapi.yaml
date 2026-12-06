@@ -1,0 +1,211 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-15 Configurar mis recordatorios
+  version: 1.0.0
+  description: |
+    Consultar y fijar los recordatorios (hasta 3) de un pendiente propio. Requiere sesión (Bearer).
+    Un pendiente ajeno o inexistente responde `404`.
+
+    - La anticipación va en **minutos** (`minutesBefore`), de `0` (a la hora exacta) a `43200` (30 días) (D-07).
+    - Los recordatorios solo se permiten si el pendiente tiene **fecha y hora** (D-05).
+    - El instante de cada recordatorio (`remindAt`) lo calcula el servidor y se recalcula cuando cambian la
+      fecha, la hora o el estado del pendiente (`PATCH /tasks/{taskId}` y `PUT /tasks/{taskId}/status`, sin
+      cambios en sus contratos). Si se quita la fecha o la hora del pendiente, sus recordatorios se quitan.
+    - Un recordatorio cuyo instante ya pasó se guarda, pero no se programa (D-07). Uno de un pendiente
+      completado tampoco (RN-PEN-4).
+
+    El envío de los avisos (notificación interna y correo) es de STD-16.
+
+    **Errores**: `application/problem+json` (RFC 9457) con `code` estable; `title`, `detail` y `message` en español.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: reminders
+
+security:
+  - bearerAuth: []
+
+paths:
+  /tasks/{taskId}/reminders:
+    parameters:
+      - name: taskId
+        in: path
+        required: true
+        description: Un id que no sea un entero positivo responde `404` (antes de validar el body).
+        schema: { type: integer, minimum: 1 }
+
+    get:
+      tags: [reminders]
+      operationId: getTaskReminders
+      summary: Consultar los recordatorios de un pendiente
+      description: |
+        Los recordatorios del pendiente, de menor a mayor anticipación.
+        Un pendiente sin fecha o sin hora no tiene recordatorios (`items` vacío).
+      responses:
+        '200':
+          description: Los recordatorios del pendiente.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskReminders' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+    put:
+      tags: [reminders]
+      operationId: setTaskReminders
+      summary: Fijar los recordatorios de un pendiente
+      description: |
+        Sustituye el **conjunto completo** de recordatorios del pendiente (`[]` los quita todos).
+        El orden enviado no importa. Si el conjunto es el que ya tiene, no cambia nada y responde `200`.
+        No modifica el `updatedAt` del pendiente.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetTaskRemindersRequest' }
+      responses:
+        '200':
+          description: Los recordatorios guardados.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskReminders' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/TaskNotScheduled' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    BadRequest:
+      description: JSON mal formado o cuerpo demasiado grande (`VALIDATION_ERROR`, sin lista de campos).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthenticated:
+      description: Sin sesión o con un access token inválido o vencido (`UNAUTHENTICATED`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: El pendiente no existe o es de otro usuario (`NOT_FOUND`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/not-found
+            title: No encontrado
+            status: 404
+            detail: Este pendiente no existe.
+            code: NOT_FOUND
+    TaskNotScheduled:
+      description: |
+        Se enviaron recordatorios para un pendiente sin fecha o sin hora (`TASK_NOT_SCHEDULED`).
+        Enviar `[]` nunca da este error.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/task-not-scheduled
+            title: Pendiente sin fecha y hora
+            status: 409
+            detail: Para añadir recordatorios, el pendiente necesita fecha y hora.
+            code: TASK_NOT_SCHEDULED
+    ValidationError:
+      description: |
+        Datos inválidos (`VALIDATION_ERROR`), con un error por campo. Campos y mensajes:
+        - `reminders`: "Máximo 3 recordatorios por pendiente." · "No repitas la misma anticipación."
+        - `reminders.{i}.minutesBefore`: "Indica una anticipación válida." (falta o no es un entero) ·
+          "La anticipación debe estar entre 0 minutos y 30 días."
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/validation-error
+            title: Datos inválidos
+            status: 422
+            detail: Revisa los campos marcados.
+            code: VALIDATION_ERROR
+            errors:
+              - field: reminders.1.minutesBefore
+                message: La anticipación debe estar entre 0 minutos y 30 días.
+
+  schemas:
+    MinutesBefore:
+      type: integer
+      minimum: 0
+      maximum: 43200
+      description: |
+        Anticipación en minutos. Predefinidas: `15`, `60` y `1440` (1 día). `0` es a la hora exacta.
+        Un múltiplo de `1440` se resta en días de calendario en la zona del pendiente (misma hora local,
+        aunque haya cambio de horario); el resto, en minutos exactos.
+
+    SetTaskRemindersRequest:
+      type: object
+      additionalProperties: false
+      required: [reminders]
+      properties:
+        reminders:
+          type: array
+          maxItems: 3
+          description: Conjunto completo, sin anticipaciones repetidas.
+          items:
+            type: object
+            additionalProperties: false
+            required: [minutesBefore]
+            properties:
+              minutesBefore: { $ref: '#/components/schemas/MinutesBefore' }
+
+    Reminder:
+      type: object
+      required: [minutesBefore, remindAt]
+      properties:
+        minutesBefore: { $ref: '#/components/schemas/MinutesBefore' }
+        remindAt:
+          type: string
+          format: date-time
+          description: |
+            Instante UTC del aviso. Si ya pasó, el recordatorio no se envía. Si el pendiente está
+            completado, ninguno se envía.
+
+    TaskReminders:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 3
+          description: De menor a mayor `minutesBefore`.
+          items: { $ref: '#/components/schemas/Reminder' }
+
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHENTICATED
+            - NOT_FOUND
+            - TASK_NOT_SCHEDULED
+            - INTERNAL_ERROR
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }

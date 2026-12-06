@@ -1,5 +1,5 @@
 import { clock } from '../../shared/clock.js';
-import { prisma } from '../../shared/db/prisma.js';
+import { prisma, type Db } from '../../shared/db/prisma.js';
 import type { TaskPriority, TaskStatus } from './tasks.schemas.js';
 
 const withOccurrence = {
@@ -66,8 +66,9 @@ export const tasksRepository = {
       include: withOccurrence,
     }),
 
-  /** `tasks.updated_at` se toca siempre. Si viene `tagIds`, sustituye las etiquetas en la misma transacción. */
-  update: (
+  /** `tasks.updated_at` se toca siempre. Si viene `tagIds`, sustituye las etiquetas. Corre en la transacción `db` del servicio. */
+  update: async (
+    db: Db,
     id: number,
     task: {
       title: string;
@@ -76,35 +77,33 @@ export const tasksRepository = {
       tagIds?: number[];
     },
     occurrence: OccurrenceData,
-  ) =>
-    prisma.$transaction(async (tx) => {
-      const { tagIds, ...fields } = task;
-      await tx.taskOccurrence.update({
-        where: { taskId_sequenceNo: { taskId: id, sequenceNo: 0 } },
-        data: occurrence,
-      });
-      if (tagIds) {
-        await tx.taskTag.deleteMany({ where: { taskId: id } });
-        await tx.taskTag.createMany({ data: tagIds.map((tagId) => ({ taskId: id, tagId })) });
-      }
-      return tx.task.update({
-        where: { id },
-        data: { ...fields, updatedAt: clock.now() },
-        include: withOccurrence,
-      });
-    }),
+  ) => {
+    const { tagIds, ...fields } = task;
+    await db.taskOccurrence.update({
+      where: { taskId_sequenceNo: { taskId: id, sequenceNo: 0 } },
+      data: occurrence,
+    });
+    if (tagIds) {
+      await db.taskTag.deleteMany({ where: { taskId: id } });
+      await db.taskTag.createMany({ data: tagIds.map((tagId) => ({ taskId: id, tagId })) });
+    }
+    return db.task.update({
+      where: { id },
+      data: { ...fields, updatedAt: clock.now() },
+      include: withOccurrence,
+    });
+  },
 
-  /** Estado y `completed_at` de la ocurrencia 0, más `tasks.updated_at`, en una transacción. */
-  updateStatus: (id: number, status: TaskStatus, completedAt: Date | null) =>
-    prisma.$transaction(async (tx) => {
-      await tx.taskOccurrence.update({
-        where: { taskId_sequenceNo: { taskId: id, sequenceNo: 0 } },
-        data: { status, completedAt },
-      });
-      return tx.task.update({
-        where: { id },
-        data: { updatedAt: clock.now() },
-        include: withOccurrence,
-      });
-    }),
+  /** Estado y `completed_at` de la ocurrencia 0, más `tasks.updated_at`, en la transacción `db` del servicio. */
+  updateStatus: async (db: Db, id: number, status: TaskStatus, completedAt: Date | null) => {
+    await db.taskOccurrence.update({
+      where: { taskId_sequenceNo: { taskId: id, sequenceNo: 0 } },
+      data: { status, completedAt },
+    });
+    return db.task.update({
+      where: { id },
+      data: { updatedAt: clock.now() },
+      include: withOccurrence,
+    });
+  },
 };

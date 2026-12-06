@@ -1749,7 +1749,7 @@
       "y": 545.9496031147886,
       "width": 274,
       "color": "#D18B43",
-      "comment": "CHECK lógico: exactamente una FK destino no nula. Hasta 3 por recurso/usuario. Plantilla vs sobrescritura por ocurrencia.",
+      "comment": "CHECK lógico: exactamente una FK destino no nula. Hasta 3 por recurso/usuario. Plantilla vs sobrescritura por ocurrencia. Por pendiente, el slot es único por uq_reminder_settings_task_slot (STD-15); en el resto de destinos lo valida el servicio.",
       "fields": [
         {
           "id": 1110,
@@ -1903,6 +1903,15 @@
           "unique": false,
           "fields": [
             "plan_participant_id"
+          ]
+        },
+        {
+          "id": 4,
+          "name": "uq_reminder_settings_task_slot",
+          "unique": true,
+          "fields": [
+            "task_id",
+            "slot"
           ]
         }
       ],

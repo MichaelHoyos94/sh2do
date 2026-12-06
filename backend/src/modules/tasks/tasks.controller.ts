@@ -24,3 +24,11 @@ export const updateTask: RequestHandler = async (req, res) => {
 export const setTaskStatus: RequestHandler = async (req, res) => {
   res.json(await tasksService.setStatus(req.user!.id, Number(req.params.taskId), req.body.status));
 };
+
+export const getTaskReminders: RequestHandler = async (req, res) => {
+  res.json(await tasksService.getReminders(req.user!.id, Number(req.params.taskId)));
+};
+
+export const setTaskReminders: RequestHandler = async (req, res) => {
+  res.json(await tasksService.setReminders(req.user!.id, Number(req.params.taskId), req.body));
+};

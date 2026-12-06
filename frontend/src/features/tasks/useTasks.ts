@@ -2,6 +2,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { ApiError } from '@/api/client';
 import type { Task, TaskStatus } from '@/api/types';
 import type { TaskFilters } from './taskFilters';
+import { remindersKey } from '@/features/reminders/useReminders';
 import { createTask, getTask, listTasks, setTaskStatus, updateTask } from './tasksApi';
 
 const TASKS_KEY = ['tasks'] as const;
@@ -35,6 +36,8 @@ function useSaveTask<V>(save: (variables: V) => Promise<Task>) {
       queryClient.setQueryData([...TASKS_KEY, task.id], task);
       // Solo las listas (con cualquier filtro); el detalle del pendiente guardado ya está al día.
       void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+      // Fecha, hora o estado nuevos cambian sus recordatorios en el servidor (R-17).
+      void queryClient.invalidateQueries({ queryKey: remindersKey(task.id) });
     },
   });
 }

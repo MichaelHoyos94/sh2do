@@ -81,6 +81,41 @@ describe('EditTaskPage', () => {
     );
   });
 
+  it('CA-07: con recordatorios avisa que quitar la fecha u hora los quita', async () => {
+    mockApi({
+      'POST /auth/refresh': verifiedSession,
+      'GET /tasks/7': () => json(200, scheduled),
+      'GET /tasks/7/reminders': () =>
+        json(200, { items: [{ minutesBefore: 15, remindAt: '2099-11-28T18:15:00.000Z' }] }),
+    });
+    renderApp('/tasks/7/edit');
+
+    expect(
+      await screen.findByText('Si quitas la fecha o la hora, se quitarán sus recordatorios.'),
+    ).toBeInTheDocument();
+  });
+
+  it('CA-06: guardar el pendiente deja sus recordatorios al día en el detalle', async () => {
+    let remindAt = '2099-11-28T18:15:00.000Z';
+    mockApi({
+      'POST /auth/refresh': verifiedSession,
+      'GET /tasks/7': () => json(200, scheduled),
+      'GET /tasks/7/reminders': () => json(200, { items: [{ minutesBefore: 15, remindAt }] }),
+      'PATCH /tasks/7': () => {
+        remindAt = '2099-11-28T19:15:00.000Z';
+        return json(200, { ...scheduled, scheduledTime: '19:30' });
+      },
+    });
+    const { user } = renderApp('/tasks/7/edit');
+
+    const time = await screen.findByLabelText('Hora (opcional)');
+    await user.clear(time);
+    await user.type(time, '19:30');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('15 minutos antes · 28 nov 2099, 19:15')).toBeInTheDocument();
+  });
+
   it('CA-07: editar un pendiente inexistente o ajeno muestra "Este pendiente no existe"', async () => {
     mockApi({
       'POST /auth/refresh': verifiedSession,

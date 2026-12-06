@@ -1,4 +1,4 @@
-// Fiel a docs/sh2do-model.json. Solo las tablas que usan STD-6, STD-7 y STD-8; las demás las añade su feature.
+// Fiel a docs/sh2do-model.json. Solo las tablas que usan STD-6 a STD-15; las demás las añade su feature.
 
 generator client {
   provider            = "prisma-client"
@@ -38,6 +38,14 @@ enum EmailStatus {
   failed
 }
 
+enum ScheduledReminderStatus {
+  pending
+  processing
+  sent
+  cancelled
+  failed
+}
+
 model User {
   id              Int       @id @default(autoincrement())
   email           String    @unique @db.VarChar(254)
@@ -54,6 +62,7 @@ model User {
   emailDeliveries     EmailDelivery[]
   tasks               Task[]
   tags                Tag[]
+  reminderSettings    ReminderSetting[]
 
   @@index([emailVerifiedAt], map: "idx_users_verified")
   @@map("users")
@@ -135,9 +144,10 @@ model Task {
   updatedAt   DateTime     @updatedAt @map("updated_at")
 
   // RESTRICT hasta que exista el borrado de cuenta (mismo criterio que el resto de FK hacia users).
-  user        User             @relation(fields: [userId], references: [id])
-  occurrences TaskOccurrence[]
-  taskTags    TaskTag[]
+  user             User              @relation(fields: [userId], references: [id])
+  occurrences      TaskOccurrence[]
+  taskTags         TaskTag[]
+  reminderSettings ReminderSetting[]
 
   @@index([userId], map: "idx_tasks_owner")
   @@map("tasks")
@@ -163,7 +173,9 @@ model TaskOccurrence {
   createdAt           DateTime         @default(now()) @map("created_at")
   updatedAt           DateTime         @updatedAt @map("updated_at")
 
-  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  task               Task                @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  reminderSettings   ReminderSetting[]
+  scheduledReminders ScheduledReminder[]
 
   @@unique([taskId, sequenceNo], map: "uq_task_occ_sequence")
   @@index([scheduledDate, status], map: "idx_occ_user_calendar")
@@ -198,4 +210,54 @@ model TaskTag {
   @@unique([taskId, tagId], map: "uq_task_tag_pair")
   @@index([tagId], map: "idx_task_tags_tag")
   @@map("task_tags")
+}
+
+model ReminderSetting {
+  id                Int      @id @default(autoincrement())
+  userId            Int      @map("user_id")
+  taskId            Int?     @map("task_id")
+  taskOccurrenceId  Int?     @map("task_occurrence_id")
+  // Sin relación hasta que exista plan_participants (STD-22), como recurrence_rule_id.
+  planParticipantId Int?     @map("plan_participant_id")
+  slot              Int      @db.TinyInt
+  minutesBefore     Int      @map("minutes_before")
+  enabled           Boolean  @default(true)
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user               User                @relation(fields: [userId], references: [id])
+  task               Task?               @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskOccurrence     TaskOccurrence?     @relation(fields: [taskOccurrenceId], references: [id], onDelete: Cascade)
+  scheduledReminders ScheduledReminder[]
+
+  @@unique([taskId, slot], map: "uq_reminder_settings_task_slot")
+  @@index([userId], map: "idx_reminder_settings_user")
+  @@index([taskId], map: "idx_reminder_settings_task")
+  @@index([taskOccurrenceId], map: "idx_reminder_settings_occ")
+  @@index([planParticipantId], map: "idx_reminder_settings_part")
+  @@map("reminder_settings")
+}
+
+model ScheduledReminder {
+  id                Int                     @id @default(autoincrement())
+  reminderSettingId Int                     @map("reminder_setting_id")
+  taskOccurrenceId  Int?                    @map("task_occurrence_id")
+  // Sin relación hasta que exista plan_participants (STD-22).
+  planParticipantId Int?                    @map("plan_participant_id")
+  fireAtUtc         DateTime                @map("fire_at_utc")
+  status            ScheduledReminderStatus @default(pending)
+  dedupeKey         String                  @unique @map("dedupe_key") @db.VarChar(160)
+  attempts          Int                     @default(0)
+  lastAttemptAt     DateTime?               @map("last_attempt_at")
+  sentAt            DateTime?               @map("sent_at")
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+
+  reminderSetting ReminderSetting @relation(fields: [reminderSettingId], references: [id])
+  taskOccurrence  TaskOccurrence? @relation(fields: [taskOccurrenceId], references: [id], onDelete: Cascade)
+
+  @@index([status, fireAtUtc], map: "idx_scheduled_status_time")
+  @@index([taskOccurrenceId], map: "idx_scheduled_occurrence")
+  @@index([planParticipantId], map: "idx_scheduled_participant")
+  @@map("scheduled_reminders")
 }

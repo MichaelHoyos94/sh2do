@@ -31,10 +31,20 @@ type Props = {
   error: unknown;
   onSubmit: (values: TaskValues) => void;
   footer?: ReactNode;
+  /** El pendiente tiene recordatorios: quitar la fecha u hora los quita (R-17). */
+  hasReminders?: boolean;
 };
 
 /** Formulario compartido por crear y editar. La validación es solo de experiencia: la que vale es la del servidor. */
-export function TaskForm({ initial, submitLabel, pending, error, onSubmit, footer }: Props) {
+export function TaskForm({
+  initial,
+  submitLabel,
+  pending,
+  error,
+  onSubmit,
+  footer,
+  hasReminders,
+}: Props) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [date, setDate] = useState(initial?.scheduledDate ?? '');
@@ -141,6 +151,11 @@ export function TaskForm({ initial, submitLabel, pending, error, onSubmit, foote
           hint={date ? undefined : 'Elige una fecha para poder poner la hora.'}
           error={errors.scheduledTime}
         />
+        {hasReminders && (
+          <p className="text-sm text-muted-foreground sm:col-span-2">
+            Si quitas la fecha o la hora, se quitarán sus recordatorios.
+          </p>
+        )}
       </div>
       <Fieldset id="priority" legend="Prioridad" error={errors.priority}>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
