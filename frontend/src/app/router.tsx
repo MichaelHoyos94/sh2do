@@ -11,6 +11,7 @@ import { TaskDetailPage } from '@/features/tasks/TaskDetailPage';
 import { TasksPage } from '@/features/tasks/TasksPage';
 import { TagsPage } from '@/features/tags/TagsPage';
 import { TaskRemindersPage } from '@/features/reminders/TaskRemindersPage';
+import { NotificationSettingsPage } from '@/features/settings/NotificationSettingsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { AppLayout } from './AppLayout';
 
@@ -40,6 +41,7 @@ export const routes: RouteObject[] = [
           { path: '/tasks/:taskId/edit', element: <EditTaskPage /> },
           { path: '/tasks/:taskId/reminders', element: <TaskRemindersPage /> },
           { path: '/tags', element: <TagsPage /> },
+          { path: '/settings/notifications', element: <NotificationSettingsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

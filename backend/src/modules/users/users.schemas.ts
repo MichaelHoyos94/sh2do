@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { User } from '../../generated/prisma/client.js';
 
 /** DTO de salida: el hash de la contraseña nunca sale de aquí. */
@@ -8,6 +9,16 @@ export interface UserDto {
   emailVerified: boolean;
   timezone: string;
 }
+
+export interface UserPreferencesDto {
+  emailRemindersEnabled: boolean;
+}
+
+export const updatePreferencesSchema = z.strictObject({
+  emailRemindersEnabled: z.boolean({
+    error: 'Indica si quieres recibir los recordatorios por correo.',
+  }),
+});
 
 export const toUserDto = (user: User): UserDto => ({
   id: user.id,

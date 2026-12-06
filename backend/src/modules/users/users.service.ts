@@ -2,7 +2,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { Db } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/http/problem.js';
 import { usersRepository } from './users.repository.js';
-import { toUserDto } from './users.schemas.js';
+import { toUserDto, type UserPreferencesDto } from './users.schemas.js';
 
 export const usersService = {
   /** El correo ya llega normalizado (trim + minúsculas). La restricción UNIQUE evita duplicados incluso con peticiones simultáneas. */
@@ -47,6 +47,30 @@ export const usersService = {
 
   markEmailVerified: (id: number, at: Date, db?: Db) =>
     usersRepository.markEmailVerified(id, at, db),
+
+  /** Sin fila de preferencias, los correos de recordatorio están activos y no se escribe nada (R-02). */
+  async getPreferences(userId: number): Promise<UserPreferencesDto> {
+    return {
+      emailRemindersEnabled: (await usersRepository.findEmailRemindersEnabled(userId)) ?? true,
+    };
+  },
+
+  async updatePreferences(
+    userId: number,
+    { emailRemindersEnabled }: UserPreferencesDto,
+  ): Promise<UserPreferencesDto> {
+    const save = () => usersRepository.upsertEmailRemindersEnabled(userId, emailRemindersEnabled);
+    try {
+      return { emailRemindersEnabled: await save() };
+    } catch (err) {
+      // En MySQL el upsert de Prisma lee y luego inserta: si otra petición creó la fila entre medias,
+      // el INSERT choca con `uq_user_preferences_user` (P2002) y el reintento ya actualiza.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        return { emailRemindersEnabled: await save() };
+      }
+      throw err;
+    }
+  },
 
   /** Usuario de la sesión actual; si ya no existe, la sesión deja de ser válida. */
   async getCurrent(userId: number) {
