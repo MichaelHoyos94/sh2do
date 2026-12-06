@@ -5,6 +5,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthProvider';
+import { TaskRemindersSection } from '@/features/reminders/TaskRemindersSection';
 import { formatInstant, formatSchedule } from './format';
 import { TaskBadges } from './TaskBadges';
 import { TaskTags } from './TaskTags';
@@ -68,6 +69,7 @@ export function TaskDetailPage() {
           <Detail term="Creado">{formatInstant(task.createdAt, timezone)}</Detail>
           <Detail term="Última edición">{formatInstant(task.updatedAt, timezone)}</Detail>
         </dl>
+        <TaskRemindersSection task={task} />
       </Card>
     </div>
   );

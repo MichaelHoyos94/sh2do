@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dateColumnToString,
+  reminderInstant,
   stringToDateColumn,
   stringToTimeColumn,
   timeColumnToString,
@@ -58,5 +59,39 @@ describe('DATE and TIME column helpers', () => {
     expect(stringToTimeColumn(null)).toBeNull();
     expect(dateColumnToString(null)).toBeNull();
     expect(timeColumnToString(null)).toBeNull();
+  });
+});
+
+describe('reminderInstant', () => {
+  // 2027-03-14 es el cambio de horario en Nueva York: 02:00 -> 03:00 (UTC-5 -> UTC-4).
+  const scheduled = new Date('2027-03-14T13:00:00Z'); // 09:00 locales (UTC-4)
+
+  it('keeps the local hour for whole days across a clock change', () => {
+    expect(reminderInstant(scheduled, 'America/New_York', 1440).toISOString()).toBe(
+      '2027-03-13T14:00:00.000Z', // 09:00 locales del día anterior (UTC-5)
+    );
+  });
+
+  it('subtracts exact minutes for anything that is not whole days', () => {
+    expect(reminderInstant(scheduled, 'America/New_York', 60).toISOString()).toBe(
+      '2027-03-14T12:00:00.000Z',
+    );
+    // 20 h antes cruza el cambio: son 20 h reales, no 20 h de reloj.
+    expect(reminderInstant(scheduled, 'America/New_York', 1200).toISOString()).toBe(
+      '2027-03-13T17:00:00.000Z',
+    );
+    expect(reminderInstant(scheduled, 'America/New_York', 0)).toEqual(scheduled);
+  });
+
+  it('subtracts calendar days across a month end', () => {
+    // 01-03-2027 09:00 en Bogotá; 2027 no es bisiesto.
+    const first = new Date('2027-03-01T14:00:00Z');
+    expect(reminderInstant(first, 'America/Bogota', 1440).toISOString()).toBe(
+      '2027-02-28T14:00:00.000Z',
+    );
+    // 01-03-2028 (bisiesto) -> 29-02.
+    expect(
+      reminderInstant(new Date('2028-03-01T14:00:00Z'), 'America/Bogota', 1440).toISOString(),
+    ).toBe('2028-02-29T14:00:00.000Z');
   });
 });

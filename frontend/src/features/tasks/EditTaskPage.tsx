@@ -3,6 +3,7 @@ import { describeError } from '@/api/client';
 import { PageTitle } from '@/components/PageTitle';
 import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
+import { useTaskReminders } from '@/features/reminders/useReminders';
 import { CancelLink } from './CancelLink';
 import { TaskForm } from './TaskForm';
 import { TaskNotFound } from './TaskNotFound';
@@ -14,6 +15,7 @@ export function EditTaskPage() {
   const navigate = useNavigate();
   const query = useTask(id);
   const update = useUpdateTask(id ?? 0);
+  const reminders = useTaskReminders(id);
 
   if (isTaskNotFound(id, query.error)) return <TaskNotFound />;
   if (query.isError) {
@@ -39,6 +41,7 @@ export function EditTaskPage() {
         <TaskForm
           initial={task}
           submitLabel="Guardar cambios"
+          hasReminders={!!reminders.data?.items.length}
           pending={update.isPending}
           error={update.error}
           onSubmit={(values) =>

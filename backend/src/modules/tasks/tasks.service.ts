@@ -1,5 +1,6 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { clock } from '../../shared/clock.js';
+import { runInTransaction } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/http/problem.js';
 import {
   dateColumnToString,
@@ -8,6 +9,8 @@ import {
   timeColumnToString,
   toUtcInstant,
 } from '../../shared/time.js';
+import { remindersService } from '../reminders/reminders.service.js';
+import type { SetRemindersInput } from '../reminders/reminders.schemas.js';
 import { tagsService } from '../tags/tags.service.js';
 import { usersService } from '../users/users.service.js';
 import { tasksRepository, type OccurrenceData } from './tasks.repository.js';
@@ -177,12 +180,22 @@ export const tasksService = {
           scheduledAtUtc: occurrence.scheduledAtUtc,
         };
 
+    // Los recordatorios se recalculan en la misma transacción que el cambio (R-08).
     const updated = await writeTags(() =>
-      tasksRepository.update(
-        taskId,
-        { title, description, priority, tagIds: tagsChanged ? input.tagIds : undefined },
-        next,
-      ),
+      runInTransaction(async (tx) => {
+        const task = await tasksRepository.update(
+          tx,
+          taskId,
+          { title, description, priority, tagIds: tagsChanged ? input.tagIds : undefined },
+          next,
+        );
+        if (scheduleChanged) {
+          const occ = task.occurrences[0]!;
+          if (occ.scheduledAtUtc) await remindersService.syncOccurrence(tx, taskId, occ);
+          else await remindersService.removeForTask(tx, taskId, occ.id);
+        }
+        return task;
+      }),
     );
     return toDto(userId, updated);
   },
@@ -195,6 +208,40 @@ export const tasksService = {
     if (current.occurrences[0]!.status === status) return toDto(userId, current);
 
     const completedAt = status === 'completed' ? clock.now() : null;
-    return toDto(userId, await tasksRepository.updateStatus(taskId, status, completedAt));
+    const updated = await runInTransaction(async (tx) => {
+      const task = await tasksRepository.updateStatus(tx, taskId, status, completedAt);
+      await remindersService.syncOccurrence(tx, taskId, task.occurrences[0]!);
+      return task;
+    });
+    return toDto(userId, updated);
+  },
+
+  async getReminders(userId: number, taskId: number) {
+    const task = await tasksRepository.findOwned(taskId, userId);
+    if (!task) throw notFound();
+    return remindersService.listForTask(taskId, task.occurrences[0]!);
+  },
+
+  /** Conjunto completo (R-03). Recordatorios sin fecha y hora: conflicto de estado, no campo inválido (R-05). */
+  async setReminders(userId: number, taskId: number, input: SetRemindersInput) {
+    const task = await tasksRepository.findOwned(taskId, userId);
+    if (!task) throw notFound();
+    const occurrence = task.occurrences[0]!;
+    if (input.reminders.length && !occurrence.scheduledAtUtc) {
+      throw new AppError(
+        'TASK_NOT_SCHEDULED',
+        'Para añadir recordatorios, el pendiente necesita fecha y hora.',
+      );
+    }
+    await runInTransaction((tx) =>
+      remindersService.replaceForTask(
+        tx,
+        userId,
+        taskId,
+        occurrence,
+        input.reminders.map((r) => r.minutesBefore),
+      ),
+    );
+    return remindersService.listForTask(taskId, occurrence);
   },
 };
