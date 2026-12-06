@@ -30,6 +30,18 @@ export const usersService = {
     return user?.timezone ?? null;
   },
 
+  /** Lo que necesita un aviso de recordatorio: sin el hash. Sin fila de preferencias, los correos están activos (R-02). */
+  async getReminderRecipient(userId: number, db?: Db) {
+    const user = await usersRepository.findById(userId, db);
+    if (!user) return null;
+    return {
+      email: user.email,
+      displayName: user.displayName ?? '',
+      timezone: user.timezone,
+      emailRemindersEnabled: (await usersRepository.findEmailRemindersEnabled(userId, db)) ?? true,
+    };
+  },
+
   updatePassword: (id: number, passwordHash: string, db?: Db) =>
     usersRepository.updatePassword(id, passwordHash, db),
 

@@ -47,3 +47,12 @@ export function reminderInstant(scheduledAtUtc: Date, zone: string, minutesBefor
       : at.minus({ minutes: minutesBefore });
   return before.toJSDate();
 }
+
+/** Un aviso con más de 2 h de retraso ya es obsoleto y no se entrega ni se envía (D-12, RN-REM-3). */
+export const REMINDER_MAX_LATE_MS = 2 * 60 * 60 * 1000;
+
+/** Fecha y hora legibles en español, en la zona indicada: "5 de diciembre de 2026" y "10:00". */
+export function formatLocalDateTime(instant: Date, zone: string): { date: string; time: string } {
+  const local = DateTime.fromJSDate(instant, { zone }).setLocale('es');
+  return { date: local.toFormat("d 'de' MMMM 'de' yyyy"), time: local.toFormat('HH:mm') };
+}

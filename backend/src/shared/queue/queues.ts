@@ -3,6 +3,9 @@ import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
 
 export const EMAIL_QUEUE = 'email';
+/** Solo la crea el worker: la API no abre esa conexión. */
+export const REMINDERS_QUEUE = 'reminders';
+export const DISPATCH_EVERY_MS = 15_000;
 
 /** El token en claro solo viaja aquí; se descarta al terminar el job (no se guarda en MySQL). */
 export interface SendEmailJob {
@@ -29,3 +32,11 @@ export const emailQueue = new Queue<SendEmailJob>(EMAIL_QUEUE, {
 export const enqueueSendEmail = (job: SendEmailJob) =>
   // BullMQ no admite ids numéricos; el id evita duplicar el job de un mismo delivery.
   emailQueue.add('send-email', job, { jobId: `email-${job.deliveryId}` });
+
+/** Idempotente: el id fijo hace que reiniciar el worker no duplique el despachador. */
+export const scheduleReminderDispatch = (queue: Pick<Queue, 'upsertJobScheduler'>) =>
+  queue.upsertJobScheduler(
+    'dispatch-reminders',
+    { every: DISPATCH_EVERY_MS },
+    { name: 'dispatch-reminders', opts: { removeOnComplete: true, removeOnFail: true } },
+  );

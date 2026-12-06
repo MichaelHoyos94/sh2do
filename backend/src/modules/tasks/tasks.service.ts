@@ -1,6 +1,6 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { clock } from '../../shared/clock.js';
-import { runInTransaction } from '../../shared/db/prisma.js';
+import { runInTransaction, type Db } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/http/problem.js';
 import {
   dateColumnToString,
@@ -214,6 +214,20 @@ export const tasksService = {
       return task;
     });
     return toDto(userId, updated);
+  },
+
+  /** Interno (worker de avisos): sin comprobar propietario. */
+  async getReminderTarget(occurrenceId: number, db?: Db) {
+    const occ = await tasksRepository.findOccurrenceWithTask(occurrenceId, db);
+    if (!occ) return null;
+    return {
+      taskId: occ.taskId,
+      title: occ.titleOverride ?? occ.task.title,
+      userId: occ.task.userId,
+      status: occ.status,
+      scheduledAtUtc: occ.scheduledAtUtc,
+      timezone: occ.timezone,
+    };
   },
 
   async getReminders(userId: number, taskId: number) {

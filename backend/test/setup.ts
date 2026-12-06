@@ -7,6 +7,7 @@ vi.mock('../src/shared/queue/queues.js', () => ({ enqueueSendEmail: vi.fn() }));
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  await prisma.notification.deleteMany();
   await prisma.scheduledReminder.deleteMany();
   await prisma.reminderSetting.deleteMany();
   await prisma.taskTag.deleteMany();
@@ -16,6 +17,7 @@ beforeEach(async () => {
   await prisma.emailDelivery.deleteMany();
   await prisma.emailVerificationToken.deleteMany();
   await prisma.passwordResetToken.deleteMany();
+  await prisma.userPreference.deleteMany();
   await prisma.userSession.deleteMany();
   await prisma.user.deleteMany();
   await redis.flushdb();

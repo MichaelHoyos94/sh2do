@@ -1,0 +1,20 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-16 Recibir avisos internos y por correo
+  version: 1.0.0
+  description: |
+    STD-16 **no añade ni modifica rutas HTTP** (plan R-01).
+
+    Los recordatorios programados por STD-15 (`PUT /tasks/{taskId}/reminders`) se procesan en el **worker**:
+    a su hora se crea una notificación interna persistente (tabla `notifications`, `kind = reminder`) y,
+    si el usuario tiene activos los correos de recordatorio (`user_preferences.email_reminders_enabled`,
+    activos por defecto), un correo con hasta 3 reintentos (D-12).
+
+    - La API para consultar y marcar notificaciones es de **STD-18**.
+    - La API para cambiar la preferencia de correos es de **STD-17**.
+
+    Los contratos de STD-6 a STD-15 no cambian.
+servers:
+  - url: /api/v1
+
+paths: {}
