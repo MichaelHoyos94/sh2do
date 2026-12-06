@@ -8,7 +8,11 @@ export const usersRepository = {
 
   findByEmail: (email: string) => prisma.user.findUnique({ where: { email } }),
 
-  findById: (id: number) => prisma.user.findUnique({ where: { id } }),
+  findById: (id: number, db: Db = prisma) => db.user.findUnique({ where: { id } }),
+
+  /** `null` si el usuario no tiene fila de preferencias (los correos de recordatorio están activos). */
+  findEmailRemindersEnabled: async (userId: number, db: Db = prisma) =>
+    (await db.userPreference.findUnique({ where: { userId } }))?.emailRemindersEnabled ?? null,
 
   updatePassword: (id: number, passwordHash: string, db: Db = prisma) =>
     db.user.update({ where: { id }, data: { passwordHash } }),

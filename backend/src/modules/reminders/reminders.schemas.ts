@@ -37,6 +37,12 @@ export interface ReminderOccurrence {
   status: 'pending' | 'in_progress' | 'completed';
 }
 
+/** Lo que `reminders` necesita para revalidar un aviso (R-05). */
+export type ReminderTargetState = Pick<
+  ReminderOccurrence,
+  'status' | 'scheduledAtUtc' | 'timezone'
+>;
+
 export interface ReminderDto {
   minutesBefore: number;
   remindAt: string;

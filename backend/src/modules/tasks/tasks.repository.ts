@@ -15,6 +15,13 @@ export interface OccurrenceData {
 }
 
 export const tasksRepository = {
+  /** Sin comprobar propietario: solo para el worker de avisos, que ya parte de un registro durable. */
+  findOccurrenceWithTask: (occurrenceId: number, db: Db = prisma) =>
+    db.taskOccurrence.findUnique({
+      where: { id: occurrenceId },
+      include: { task: { select: { title: true, userId: true } } },
+    }),
+
   /** `tasks` y su ocurrencia 0 en un solo create anidado (atómico). */
   create: (data: {
     userId: number;

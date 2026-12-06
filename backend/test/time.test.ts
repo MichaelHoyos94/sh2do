@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dateColumnToString,
+  formatLocalDateTime,
   reminderInstant,
   stringToDateColumn,
   stringToTimeColumn,
@@ -93,5 +94,19 @@ describe('reminderInstant', () => {
     expect(
       reminderInstant(new Date('2028-03-01T14:00:00Z'), 'America/Bogota', 1440).toISOString(),
     ).toBe('2028-02-29T14:00:00.000Z');
+  });
+});
+
+describe('formatLocalDateTime', () => {
+  it('formats the date in Spanish and the time in the given zone, crossing the day', () => {
+    const instant = new Date('2026-12-05T20:00:00Z');
+    expect(formatLocalDateTime(instant, 'America/Bogota')).toEqual({
+      date: '5 de diciembre de 2026',
+      time: '15:00',
+    });
+    expect(formatLocalDateTime(instant, 'Asia/Tokyo')).toEqual({
+      date: '6 de diciembre de 2026',
+      time: '05:00',
+    });
   });
 });

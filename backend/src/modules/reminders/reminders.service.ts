@@ -1,8 +1,13 @@
 import { clock } from '../../shared/clock.js';
 import type { Db } from '../../shared/db/prisma.js';
-import { reminderInstant } from '../../shared/time.js';
+import { REMINDER_MAX_LATE_MS, reminderInstant } from '../../shared/time.js';
 import { remindersRepository, type SlotWrite } from './reminders.repository.js';
-import { MAX_REMINDERS, toReminderDtos, type ReminderOccurrence } from './reminders.schemas.js';
+import {
+  MAX_REMINDERS,
+  toReminderDtos,
+  type ReminderOccurrence,
+  type ReminderTargetState,
+} from './reminders.schemas.js';
 
 const ascending = (a: number, b: number) => a - b;
 
@@ -73,5 +78,29 @@ export const remindersService = {
   async removeForTask(db: Db, taskId: number, occurrenceId: number) {
     await remindersRepository.disableByTask(db, taskId);
     await remindersRepository.deletePendingByOccurrence(db, occurrenceId);
+  },
+
+  findDue: (now: Date, limit: number) => remindersRepository.findDue(now, limit),
+  claim: (db: Db, id: number) => remindersRepository.claim(db, id),
+  cancel: (db: Db, id: number) => remindersRepository.cancel(db, id),
+  markSent: (db: Db, id: number, now: Date) => remindersRepository.markSent(db, id, now),
+
+  /** Motivo por el que el aviso ya no debe entregarse (R-05), o `null` si sigue vigente. */
+  staleReason(
+    row: { fireAtUtc: Date; reminderSetting: { enabled: boolean; minutesBefore: number } },
+    target: ReminderTargetState,
+    now: Date,
+  ): string | null {
+    if (target.status === 'completed') return 'task completed';
+    if (!target.scheduledAtUtc) return 'task has no scheduled time';
+    if (!row.reminderSetting.enabled) return 'reminder disabled';
+    const expected = reminderInstant(
+      target.scheduledAtUtc,
+      target.timezone,
+      row.reminderSetting.minutesBefore,
+    );
+    if (expected.getTime() !== row.fireAtUtc.getTime()) return 'fire time changed';
+    if (now.getTime() - row.fireAtUtc.getTime() > REMINDER_MAX_LATE_MS) return 'too late';
+    return null;
   },
 };

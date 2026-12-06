@@ -1,4 +1,4 @@
-// Fiel a docs/sh2do-model.json. Solo las tablas que usan STD-6 a STD-15; las demás las añade su feature.
+// Fiel a docs/sh2do-model.json. Solo las tablas que usan STD-6 a STD-16; las demás las añade su feature.
 
 generator client {
   provider            = "prisma-client"
@@ -38,6 +38,12 @@ enum EmailStatus {
   failed
 }
 
+enum NotificationKind {
+  reminder
+  plan_updated
+  plan_cancelled
+}
+
 enum ScheduledReminderStatus {
   pending
   processing
@@ -63,6 +69,8 @@ model User {
   tasks               Task[]
   tags                Tag[]
   reminderSettings    ReminderSetting[]
+  notifications       Notification[]
+  preference          UserPreference?
 
   @@index([emailVerifiedAt], map: "idx_users_verified")
   @@map("users")
@@ -115,7 +123,6 @@ model PasswordResetToken {
 model EmailDelivery {
   id                Int         @id @default(autoincrement())
   userId            Int         @map("user_id")
-  // Sin relación hasta que exista `notifications` (STD-16 añade la FK).
   notificationId    Int?        @map("notification_id")
   kind              EmailKind
   recipientEmail    String      @map("recipient_email") @db.VarChar(254)
@@ -127,7 +134,8 @@ model EmailDelivery {
   createdAt         DateTime    @default(now()) @map("created_at")
   processedAt       DateTime?   @map("processed_at")
 
-  user User @relation(fields: [userId], references: [id])
+  user         User          @relation(fields: [userId], references: [id])
+  notification Notification? @relation(fields: [notificationId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt], map: "idx_email_deliveries_status")
   @@index([userId], map: "idx_email_deliveries_user")
@@ -176,6 +184,7 @@ model TaskOccurrence {
   task               Task                @relation(fields: [taskId], references: [id], onDelete: Cascade)
   reminderSettings   ReminderSetting[]
   scheduledReminders ScheduledReminder[]
+  notifications      Notification[]
 
   @@unique([taskId, sequenceNo], map: "uq_task_occ_sequence")
   @@index([scheduledDate, status], map: "idx_occ_user_calendar")
@@ -255,9 +264,47 @@ model ScheduledReminder {
 
   reminderSetting ReminderSetting @relation(fields: [reminderSettingId], references: [id])
   taskOccurrence  TaskOccurrence? @relation(fields: [taskOccurrenceId], references: [id], onDelete: Cascade)
+  notifications   Notification[]
 
   @@index([status, fireAtUtc], map: "idx_scheduled_status_time")
   @@index([taskOccurrenceId], map: "idx_scheduled_occurrence")
   @@index([planParticipantId], map: "idx_scheduled_participant")
   @@map("scheduled_reminders")
+}
+
+model Notification {
+  id                  Int              @id @default(autoincrement())
+  userId              Int              @map("user_id")
+  // Sin relación hasta que existan plans (STD-19) y plan_change_events (STD-26).
+  planId              Int?             @map("plan_id")
+  taskOccurrenceId    Int?             @map("task_occurrence_id")
+  scheduledReminderId Int?             @map("scheduled_reminder_id")
+  planChangeEventId   Int?             @map("plan_change_event_id")
+  kind                NotificationKind
+  title               String           @db.VarChar(200)
+  body                String?          @db.Text
+  metadata            Json?
+  eventKey            String           @unique @map("event_key") @db.VarChar(160)
+  readAt              DateTime?        @map("read_at")
+  createdAt           DateTime         @default(now()) @map("created_at")
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskOccurrence    TaskOccurrence?    @relation(fields: [taskOccurrenceId], references: [id], onDelete: SetNull)
+  scheduledReminder ScheduledReminder? @relation(fields: [scheduledReminderId], references: [id], onDelete: SetNull)
+  emailDeliveries   EmailDelivery[]
+
+  @@index([userId, readAt, createdAt], map: "idx_notifications_inbox")
+  @@map("notifications")
+}
+
+model UserPreference {
+  id                    Int      @id @default(autoincrement())
+  userId                Int      @unique(map: "uq_user_preferences_user") @map("user_id")
+  emailRemindersEnabled Boolean  @default(true) @map("email_reminders_enabled")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preferences")
 }

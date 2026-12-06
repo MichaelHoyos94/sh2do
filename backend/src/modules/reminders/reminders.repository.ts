@@ -44,4 +44,38 @@ export const remindersRepository = {
       dedupeKey: string;
     }[],
   ) => db.scheduledReminder.createMany({ data: rows, skipDuplicates: true }),
+
+  /** Los más antiguos primero. Sin ocurrencia son de planes (STD-25): no son de este despachador. */
+  findDue: (now: Date, limit: number) =>
+    prisma.scheduledReminder.findMany({
+      where: { status: 'pending', fireAtUtc: { lte: now }, taskOccurrenceId: { not: null } },
+      orderBy: { fireAtUtc: 'asc' },
+      take: limit,
+      include: { reminderSetting: true },
+    }),
+
+  /**
+   * La fila con su configuración releída en la transacción, solo si esta llamada la tomó; `null` si
+   * otro ciclo o STD-15 ya la cambió o la borró (afecta 0 filas).
+   */
+  async claim(db: Db, id: number) {
+    const { count } = await db.scheduledReminder.updateMany({
+      where: { id, status: 'pending' },
+      data: { status: 'sent' },
+    });
+    if (count !== 1) return null;
+    return db.scheduledReminder.findUniqueOrThrow({
+      where: { id },
+      include: { reminderSetting: true },
+    });
+  },
+
+  cancel: (db: Db, id: number) =>
+    db.scheduledReminder.update({ where: { id }, data: { status: 'cancelled' } }),
+
+  markSent: (db: Db, id: number, now: Date) =>
+    db.scheduledReminder.update({
+      where: { id },
+      data: { sentAt: now, lastAttemptAt: now, attempts: { increment: 1 } },
+    }),
 };
