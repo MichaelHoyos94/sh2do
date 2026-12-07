@@ -15,6 +15,8 @@ export function mockApi(overrides: Record<string, Handler>) {
   const handlers: Record<string, Handler> = {
     'GET /tasks': noTasks,
     'GET /tags': () => json(200, { items: [], nextCursor: null }),
+    // La campanita del encabezado pide el conteo en cada pantalla autenticada: por defecto, sin avisos.
+    'GET /notifications/unread-count': () => json(200, { count: 0 }),
     // Detalle y edición del pendiente 7 piden sus recordatorios: por defecto no tiene.
     'GET /tasks/7/reminders': () => json(200, { items: [] }),
     ...overrides,

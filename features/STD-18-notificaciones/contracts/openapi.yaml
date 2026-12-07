@@ -1,0 +1,202 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-18 Consultar y marcar notificaciones como leídas
+  version: 1.0.0
+  description: |
+    Bandeja de notificaciones internas del usuario de la sesión: listarlas de la más reciente a la
+    más antigua, contar las no leídas y marcarlas como leídas, una o todas.
+
+    Las notificaciones son privadas de su dueño (RN-PRO-1): todas las rutas requieren sesión (Bearer)
+    y solo ven o modifican las del usuario de la sesión. Una notificación ajena o inexistente responde
+    `404`. No se requiere correo verificado.
+
+    Las notificaciones las crea el worker (STD-16 para recordatorios; STD-26 para planes). Esta API no
+    las crea, no las elimina y no permite volver a marcarlas como no leídas.
+
+    **Errores**: `application/problem+json` (RFC 9457) con `code` estable; `title`, `detail` y `message` en español.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: notifications
+
+security:
+  - bearerAuth: []
+
+paths:
+  /notifications:
+    get:
+      tags: [notifications]
+      operationId: listNotifications
+      summary: Listar mis notificaciones
+      description: |
+        Leídas y no leídas, de la más reciente a la más antigua (`createdAt` descendente, desempate por
+        `id` descendente). Paginación por cursor.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: Valor de `nextCursor` de la página anterior. Opaco para el cliente. Si no corresponde a una notificación propia → `422` en `cursor` ("El cursor no es válido.").
+          schema: { type: string, maxLength: 32 }
+        - name: limit
+          in: query
+          required: false
+          description: Fuera de 1–100 → `422` en `limit` ("El límite debe ser un entero entre 1 y 100.").
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Una página de notificaciones.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /notifications/unread-count:
+    get:
+      tags: [notifications]
+      operationId: getUnreadNotificationCount
+      summary: Contar mis notificaciones no leídas
+      responses:
+        '200':
+          description: Número de notificaciones propias con `readAt` nulo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnreadCount' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /notifications/read-all:
+    post:
+      tags: [notifications]
+      operationId: markAllNotificationsRead
+      summary: Marcar todas mis notificaciones como leídas
+      description: |
+        Marca como leídas las notificaciones propias no leídas que existen en ese momento. Las ya leídas
+        conservan su `readAt`. Idempotente: sin no leídas responde igual. Sin cuerpo.
+      responses:
+        '204':
+          description: Hecho.
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /notifications/{notificationId}/read:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        description: Un id que no sea un entero positivo responde `404`.
+        schema: { type: integer, minimum: 1 }
+    put:
+      tags: [notifications]
+      operationId: markNotificationRead
+      summary: Marcar una notificación como leída
+      description: Idempotente. Si ya estaba leída, conserva su `readAt` original. Sin cuerpo.
+      responses:
+        '200':
+          description: La notificación, ya leída.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notification' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  responses:
+    Unauthenticated:
+      description: Sin sesión o con un access token inválido o vencido (`UNAUTHENTICATED`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: La notificación no existe o es de otro usuario (`NOT_FOUND`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/not-found
+            title: No encontrado
+            status: 404
+            detail: Esta notificación no existe.
+            code: NOT_FOUND
+    ValidationError:
+      description: Datos inválidos (`VALIDATION_ERROR`), con un error por campo.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/validation-error
+            title: Datos inválidos
+            status: 422
+            detail: Revisa los campos marcados.
+            code: VALIDATION_ERROR
+            errors:
+              - field: limit
+                message: El límite debe ser un entero entre 1 y 100.
+
+  schemas:
+    NotificationKind:
+      type: string
+      enum: [reminder, plan_updated, plan_cancelled]
+      description: Origen del aviso. Hoy solo se generan `reminder` (STD-16); los de planes llegan con STD-26.
+
+    Notification:
+      type: object
+      required: [id, kind, title, body, readAt, createdAt]
+      properties:
+        id: { type: integer }
+        kind: { $ref: '#/components/schemas/NotificationKind' }
+        title: { type: string, maxLength: 200 }
+        body:
+          type: [string, 'null']
+          description: Texto ya redactado en español (p. ej. "Programado para el 06/12/2026 a las 10:00.").
+        readAt:
+          type: [string, 'null']
+          format: date-time
+          description: Instante UTC en que se marcó como leída; `null` si no está leída.
+        createdAt: { type: string, format: date-time }
+
+    NotificationPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Notification' }
+        nextCursor:
+          type: [string, 'null']
+          description: '`null` si no hay más páginas.'
+
+    UnreadCount:
+      type: object
+      required: [count]
+      properties:
+        count: { type: integer, minimum: 0 }
+
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHENTICATED
+            - NOT_FOUND
+            - INTERNAL_ERROR
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }

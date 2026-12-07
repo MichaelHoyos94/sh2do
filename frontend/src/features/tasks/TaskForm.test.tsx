@@ -100,7 +100,7 @@ describe('crear un pendiente', () => {
     expect(title).toHaveAccessibleDescription('El título es obligatorio.');
     expect(title).toHaveAttribute('aria-invalid', 'true');
     expect(title).toHaveFocus();
-    expect(fetchMock).toHaveBeenCalledTimes(2); // refresh inicial y etiquetas
+    expect(fetchMock).toHaveBeenCalledTimes(3); // refresh inicial, etiquetas y conteo de la campanita
   });
 
   it('CA-02: un título de más de 200 caracteres no se envía', async () => {
@@ -111,7 +111,7 @@ describe('crear un pendiente', () => {
     await user.click(screen.getByRole('button', { name: 'Crear pendiente' }));
 
     expect(screen.getByLabelText('Título')).toHaveAccessibleDescription(/200 caracteres/);
-    expect(fetchMock).toHaveBeenCalledTimes(2); // refresh inicial y etiquetas
+    expect(fetchMock).toHaveBeenCalledTimes(3); // refresh inicial, etiquetas y conteo de la campanita
   });
 
   it('CA-02: una descripción de más de 5000 caracteres no se envía', async () => {
@@ -127,7 +127,7 @@ describe('crear un pendiente', () => {
     expect(screen.getByLabelText('Descripción (opcional)')).toHaveAccessibleDescription(
       /5000 caracteres/,
     );
-    expect(fetchMock).toHaveBeenCalledTimes(2); // refresh inicial y etiquetas
+    expect(fetchMock).toHaveBeenCalledTimes(3); // refresh inicial, etiquetas y conteo de la campanita
   });
 
   it('CA-02: muestra por campo el 422 del servidor', async () => {
@@ -198,6 +198,6 @@ describe('crear un pendiente', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Revisa los campos marcados: Fecha');
     expect(date).toHaveAccessibleDescription('Escribe una fecha válida o déjala vacía.');
     expect(date).toHaveFocus();
-    expect(fetchMock).toHaveBeenCalledTimes(2); // refresh inicial y etiquetas
+    expect(fetchMock).toHaveBeenCalledTimes(3); // refresh inicial, etiquetas y conteo de la campanita
   });
 });
