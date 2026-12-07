@@ -5,6 +5,7 @@ import type { components as std10 } from './generated/std-10';
 import type { components as std11 } from './generated/std-11';
 import type { components as std15 } from './generated/std-15';
 import type { components as std17 } from './generated/std-17';
+import type { components as std18 } from './generated/std-18';
 
 export type User = components['schemas']['User'];
 export type AuthSession = components['schemas']['AuthSession'];
@@ -34,3 +35,7 @@ export type SetTaskRemindersRequest = std15['schemas']['SetTaskRemindersRequest'
 
 export type UserPreferences = std17['schemas']['UserPreferences'];
 export type UpdateUserPreferencesRequest = std17['schemas']['UpdateUserPreferencesRequest'];
+
+export type Notification = std18['schemas']['Notification'];
+export type NotificationPage = std18['schemas']['NotificationPage'];
+export type UnreadCount = std18['schemas']['UnreadCount'];

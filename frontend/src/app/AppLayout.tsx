@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { VerifyEmailBanner } from '@/features/auth/VerifyEmailBanner';
+import { NotificationsBell } from '@/features/notifications/NotificationsBell';
 
 export function AppLayout() {
   const { user, logout } = useAuth();
@@ -41,6 +42,7 @@ export function AppLayout() {
           </div>
           <div className="flex items-center gap-3">
             <span className="max-w-40 truncate text-sm sm:max-w-xs">{user?.displayName}</span>
+            <NotificationsBell />
             <Link
               to="/settings/notifications"
               title="Configurar notificaciones"

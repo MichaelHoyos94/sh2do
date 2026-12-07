@@ -1,6 +1,7 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { clock } from '../../shared/clock.js';
 import { runInTransaction } from '../../shared/db/prisma.js';
+import { AppError } from '../../shared/http/problem.js';
 import { logger } from '../../shared/logger.js';
 import { emailDeliveriesRepository as deliveries } from '../../shared/mail/email-deliveries.repository.js';
 import { enqueueSendEmail, type SendEmailJob } from '../../shared/queue/queues.js';
@@ -9,6 +10,7 @@ import { remindersService } from '../reminders/reminders.service.js';
 import { tasksService } from '../tasks/tasks.service.js';
 import { usersService } from '../users/users.service.js';
 import { notificationsRepository } from './notifications.repository.js';
+import { toNotificationDto, type ListNotificationsQuery } from './notifications.schemas.js';
 
 const BATCH_SIZE = 100;
 
@@ -144,5 +146,42 @@ export const notificationsService = {
       fireAtUtc: new Date(meta.fireAtUtc),
       ...formatLocalDateTime(new Date(meta.scheduledAtUtc), recipient.timezone),
     };
+  },
+
+  async list(userId: number, query: ListNotificationsQuery) {
+    // El cursor debe ser una notificación propia: si no, no se revela nada de la ajena (RN-PRO-1).
+    const after =
+      query.cursor === undefined
+        ? undefined
+        : await notificationsRepository.findOwned(query.cursor, userId);
+    if (query.cursor !== undefined && !after) {
+      throw new AppError('VALIDATION_ERROR', 'Revisa los campos marcados.', {
+        errors: [{ field: 'cursor', message: 'El cursor no es válido.' }],
+      });
+    }
+    // Se pide una fila de más para saber si hay otra página.
+    const rows = await notificationsRepository.list(userId, after ?? undefined, query.limit + 1);
+    const hasMore = rows.length > query.limit;
+    const page = hasMore ? rows.slice(0, query.limit) : rows;
+    return {
+      items: page.map(toNotificationDto),
+      nextCursor: hasMore ? String(page[page.length - 1]!.id) : null,
+    };
+  },
+
+  async unreadCount(userId: number) {
+    return { count: await notificationsRepository.countUnread(userId) };
+  },
+
+  /** Idempotente: si ya estaba leída no se escribe nada y conserva su `readAt`. */
+  async markRead(userId: number, notificationId: number) {
+    await notificationsRepository.markRead(notificationId, userId, clock.now());
+    const notification = await notificationsRepository.findOwned(notificationId, userId);
+    if (!notification) throw new AppError('NOT_FOUND', 'Esta notificación no existe.');
+    return toNotificationDto(notification);
+  },
+
+  async markAllRead(userId: number) {
+    await notificationsRepository.markAllRead(userId, clock.now());
   },
 };
