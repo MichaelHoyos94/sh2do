@@ -49,6 +49,25 @@ describe('rutas y sesión', () => {
     expect(router.state.location.pathname).toBe('/tasks');
   });
 
+  it('con sesión, la cabecera enlaza a "Nuevo plan"', async () => {
+    mockApi({ 'POST /auth/refresh': verifiedSession });
+    const { user, router } = renderApp('/tasks');
+    await screen.findByRole('heading', { name: 'Mis pendientes' });
+
+    await user.click(screen.getByRole('link', { name: 'Nuevo plan' }));
+
+    expect(await screen.findByRole('heading', { name: 'Nuevo plan' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/plans/new');
+  });
+
+  it('sin sesión, /plans/new redirige a /login?redirect=/plans/new', async () => {
+    mockApi({ 'POST /auth/refresh': noSession });
+    const { router } = renderApp('/plans/new');
+
+    expect(await screen.findByRole('heading', { name: 'Inicia sesión' })).toBeInTheDocument();
+    expect(new URLSearchParams(router.state.location.search).get('redirect')).toBe('/plans/new');
+  });
+
   it('muestra un estado de carga accesible mientras se restaura la sesión', async () => {
     let finishRefresh = (_response: Response) => {};
     mockApi({

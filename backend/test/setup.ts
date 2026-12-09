@@ -14,6 +14,8 @@ beforeEach(async () => {
   await prisma.tag.deleteMany();
   await prisma.taskOccurrence.deleteMany();
   await prisma.task.deleteMany();
+  await prisma.planParticipant.deleteMany();
+  await prisma.plan.deleteMany();
   await prisma.emailDelivery.deleteMany();
   await prisma.emailVerificationToken.deleteMany();
   await prisma.passwordResetToken.deleteMany();

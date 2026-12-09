@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { authRoutes } from '../modules/auth/auth.routes.js';
 import { notificationsRoutes } from '../modules/notifications/notifications.routes.js';
+import { plansRoutes } from '../modules/plans/plans.routes.js';
 import { tagsRoutes } from '../modules/tags/tags.routes.js';
 import { tasksRoutes } from '../modules/tasks/tasks.routes.js';
 import { usersRoutes } from '../modules/users/users.routes.js';
@@ -42,6 +43,7 @@ export function createApp() {
   app.use('/api/v1/tasks', tasksRoutes);
   app.use('/api/v1/tags', tagsRoutes);
   app.use('/api/v1/notifications', notificationsRoutes);
+  app.use('/api/v1/plans', plansRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

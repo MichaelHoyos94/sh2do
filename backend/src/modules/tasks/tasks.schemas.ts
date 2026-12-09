@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { dateColumnToString, timeColumnToString } from '../../shared/time.js';
+import { dateColumnToString, isCalendarDate, timeColumnToString } from '../../shared/time.js';
 
 export const TITLE_MAX = 200;
 export const DESCRIPTION_MAX = 5000;
@@ -26,12 +26,6 @@ const description = z
   .max(DESCRIPTION_MAX, `La descripción no puede superar los ${DESCRIPTION_MAX} caracteres.`)
   .nullable()
   .transform((v) => (v === '' ? null : v));
-
-const isCalendarDate = (value: string) => {
-  const [y, m, d] = value.split('-').map(Number) as [number, number, number];
-  const date = new Date(Date.UTC(y, m - 1, d));
-  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
-};
 
 const scheduledDate = z
   .string({ error: 'La fecha debe ser texto con formato AAAA-MM-DD.' })

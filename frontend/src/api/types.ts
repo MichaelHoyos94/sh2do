@@ -6,6 +6,7 @@ import type { components as std11 } from './generated/std-11';
 import type { components as std15 } from './generated/std-15';
 import type { components as std17 } from './generated/std-17';
 import type { components as std18 } from './generated/std-18';
+import type { components as std19 } from './generated/std-19';
 
 export type User = components['schemas']['User'];
 export type AuthSession = components['schemas']['AuthSession'];
@@ -39,3 +40,8 @@ export type UpdateUserPreferencesRequest = std17['schemas']['UpdateUserPreferenc
 export type Notification = std18['schemas']['Notification'];
 export type NotificationPage = std18['schemas']['NotificationPage'];
 export type UnreadCount = std18['schemas']['UnreadCount'];
+
+export type Plan = std19['schemas']['Plan'];
+export type PlanState = std19['schemas']['PlanState'];
+export type CreatePlanRequest = std19['schemas']['CreatePlanRequest'];
+export type UpdatePlanRequest = std19['schemas']['UpdatePlanRequest'];

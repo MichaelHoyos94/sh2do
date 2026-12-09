@@ -14,6 +14,8 @@ export type ProblemCode =
   | 'NOT_FOUND'
   | 'TAG_NAME_TAKEN'
   | 'TASK_NOT_SCHEDULED'
+  | 'PLAN_CANCELLED'
+  | 'PLAN_FINISHED'
   | 'INTERNAL_ERROR';
 
 const DEFAULTS: Record<ProblemCode, { status: number; title: string }> = {
@@ -32,6 +34,8 @@ const DEFAULTS: Record<ProblemCode, { status: number; title: string }> = {
   NOT_FOUND: { status: 404, title: 'No encontrado' },
   TAG_NAME_TAKEN: { status: 409, title: 'Etiqueta repetida' },
   TASK_NOT_SCHEDULED: { status: 409, title: 'Pendiente sin fecha y hora' },
+  PLAN_CANCELLED: { status: 409, title: 'Plan cancelado' },
+  PLAN_FINISHED: { status: 409, title: 'Plan finalizado' },
   INTERNAL_ERROR: { status: 500, title: 'Error interno' },
 };
 

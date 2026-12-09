@@ -1,4 +1,4 @@
-// Fiel a docs/sh2do-model.json. Solo las tablas que usan STD-6 a STD-16; las demás las añade su feature.
+// Fiel a docs/sh2do-model.json. Solo las tablas que usan STD-6 a STD-19; las demás las añade su feature.
 
 generator client {
   provider            = "prisma-client"
@@ -52,6 +52,16 @@ enum ScheduledReminderStatus {
   failed
 }
 
+enum PlanStatus {
+  active
+  cancelled
+}
+
+enum RsvpStatus {
+  going
+  not_going
+}
+
 model User {
   id              Int       @id @default(autoincrement())
   email           String    @unique @db.VarChar(254)
@@ -71,6 +81,8 @@ model User {
   reminderSettings    ReminderSetting[]
   notifications       Notification[]
   preference          UserPreference?
+  plans               Plan[]
+  planParticipations  PlanParticipant[]
 
   @@index([emailVerifiedAt], map: "idx_users_verified")
   @@map("users")
@@ -226,7 +238,7 @@ model ReminderSetting {
   userId            Int      @map("user_id")
   taskId            Int?     @map("task_id")
   taskOccurrenceId  Int?     @map("task_occurrence_id")
-  // Sin relación hasta que exista plan_participants (STD-22), como recurrence_rule_id.
+  // Sin relación hasta que STD-25 programe recordatorios de plan (plan_participants ya existe), como recurrence_rule_id.
   planParticipantId Int?     @map("plan_participant_id")
   slot              Int      @db.TinyInt
   minutesBefore     Int      @map("minutes_before")
@@ -251,7 +263,7 @@ model ScheduledReminder {
   id                Int                     @id @default(autoincrement())
   reminderSettingId Int                     @map("reminder_setting_id")
   taskOccurrenceId  Int?                    @map("task_occurrence_id")
-  // Sin relación hasta que exista plan_participants (STD-22).
+  // Sin relación hasta que STD-25 programe recordatorios de plan (plan_participants ya existe).
   planParticipantId Int?                    @map("plan_participant_id")
   fireAtUtc         DateTime                @map("fire_at_utc")
   status            ScheduledReminderStatus @default(pending)
@@ -275,7 +287,7 @@ model ScheduledReminder {
 model Notification {
   id                  Int              @id @default(autoincrement())
   userId              Int              @map("user_id")
-  // Sin relación hasta que existan plans (STD-19) y plan_change_events (STD-26).
+  // Sin relación hasta que STD-26 escriba avisos de plan (plans ya existe; plan_change_events llega con STD-26).
   planId              Int?             @map("plan_id")
   taskOccurrenceId    Int?             @map("task_occurrence_id")
   scheduledReminderId Int?             @map("scheduled_reminder_id")
@@ -295,6 +307,47 @@ model Notification {
 
   @@index([userId, readAt, createdAt], map: "idx_notifications_inbox")
   @@map("notifications")
+}
+
+model Plan {
+  id              Int        @id @default(autoincrement())
+  createdByUserId Int        @map("created_by_user_id")
+  title           String     @db.VarChar(200)
+  description     String?    @db.Text
+  notes           String?    @db.Text
+  locationText    String?    @map("location_text") @db.VarChar(255)
+  startLocalDate  DateTime   @map("start_local_date") @db.Date
+  startLocalTime  DateTime   @map("start_local_time") @db.Time(0)
+  timezone        String     @db.VarChar(64)
+  startsAtUtc     DateTime   @map("starts_at_utc")
+  status          PlanStatus @default(active)
+  cancelledAt     DateTime?  @map("cancelled_at")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  updatedAt       DateTime   @updatedAt @map("updated_at")
+
+  // RESTRICT hasta que exista el borrado de cuenta (mismo criterio que el resto de FK hacia users).
+  creator      User              @relation(fields: [createdByUserId], references: [id])
+  participants PlanParticipant[]
+
+  @@index([createdByUserId], map: "idx_plans_creator")
+  @@index([startsAtUtc, status], map: "idx_plans_schedule")
+  @@map("plans")
+}
+
+model PlanParticipant {
+  id          Int        @id @default(autoincrement())
+  planId      Int        @map("plan_id")
+  userId      Int        @map("user_id")
+  rsvpStatus  RsvpStatus @map("rsvp_status")
+  respondedAt DateTime   @map("responded_at")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@unique([planId, userId], map: "uq_plan_user")
+  @@index([userId, rsvpStatus], map: "idx_participant_user_status")
+  @@map("plan_participants")
 }
 
 model UserPreference {

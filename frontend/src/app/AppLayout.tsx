@@ -33,6 +33,12 @@ export function AppLayout() {
                 Pendientes
               </NavLink>
               <NavLink
+                to="/plans/new"
+                className="text-sm font-semibold underline-offset-4 hover:underline aria-[current=page]:text-primary aria-[current=page]:underline"
+              >
+                Nuevo plan
+              </NavLink>
+              <NavLink
                 to="/tags"
                 className="text-sm font-semibold underline-offset-4 hover:underline aria-[current=page]:text-primary aria-[current=page]:underline"
               >
