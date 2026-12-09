@@ -19,6 +19,8 @@ export function mockApi(overrides: Record<string, Handler>) {
     'GET /notifications/unread-count': () => json(200, { count: 0 }),
     // Detalle y edición del pendiente 7 piden sus recordatorios: por defecto no tiene.
     'GET /tasks/7/reminders': () => json(200, { items: [] }),
+    // El detalle del plan 5 pide su enlace para compartir: por defecto, sin enlace.
+    'GET /plans/5/share-link': () => json(200, { shareLink: null }),
     ...overrides,
   };
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {

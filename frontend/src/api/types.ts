@@ -7,6 +7,7 @@ import type { components as std15 } from './generated/std-15';
 import type { components as std17 } from './generated/std-17';
 import type { components as std18 } from './generated/std-18';
 import type { components as std19 } from './generated/std-19';
+import type { components as std20 } from './generated/std-20';
 
 export type User = components['schemas']['User'];
 export type AuthSession = components['schemas']['AuthSession'];
@@ -45,3 +46,6 @@ export type Plan = std19['schemas']['Plan'];
 export type PlanState = std19['schemas']['PlanState'];
 export type CreatePlanRequest = std19['schemas']['CreatePlanRequest'];
 export type UpdatePlanRequest = std19['schemas']['UpdatePlanRequest'];
+
+export type ShareLinkStatus = std20['schemas']['ShareLinkStatus'];
+export type ShareLinkCreated = std20['schemas']['ShareLinkCreated'];

@@ -12,6 +12,7 @@ import { formatInstant } from '@/features/tasks/format';
 import { CancelPlanDialog } from './CancelPlanDialog';
 import { formatPlanStart, STATE_LABELS } from './format';
 import { PlanNotFound } from './PlanNotFound';
+import { ShareLinkSection } from './ShareLinkSection';
 import { isPlanNotFound, parsePlanId, useCancelPlan, usePlan } from './usePlans';
 
 const STATE_VARIANT = {
@@ -93,6 +94,7 @@ export function PlanDetailPage() {
           )}
         </dl>
       </Card>
+      <ShareLinkSection plan={plan} />
     </div>
   );
 }
