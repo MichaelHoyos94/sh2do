@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { vi } from 'vitest';
 import { Providers } from '@/app/providers';
 import { routes } from '@/app/router';
-import type { AuthSession, Task } from '@/api/types';
+import type { AuthSession, Plan, Task } from '@/api/types';
 
 export type FakeRequest = { body: Record<string, unknown> | undefined; headers: Headers };
 type Handler = (req: FakeRequest) => Response | Promise<Response>;
@@ -101,6 +101,24 @@ export const makeTask = (overrides: Partial<Task> = {}): Task => ({
   timezone: 'UTC',
   createdAt: '2026-11-20T10:00:00.000Z',
   updatedAt: '2026-11-20T10:00:00.000Z',
+  ...overrides,
+});
+
+/** Un plan de Bogotá (UTC-5) activo: 18:30 locales son las 23:30 UTC. */
+export const makePlan = (overrides: Partial<Plan> = {}): Plan => ({
+  id: 5,
+  title: 'Cena con amigos',
+  description: null,
+  notes: null,
+  locationText: null,
+  startDate: '2026-12-20',
+  startTime: '18:30',
+  timezone: 'America/Bogota',
+  startsAt: '2026-12-20T23:30:00.000Z',
+  state: 'active',
+  cancelledAt: null,
+  createdAt: '2026-12-01T10:00:00.000Z',
+  updatedAt: '2026-12-01T10:00:00.000Z',
   ...overrides,
 });
 

@@ -1,0 +1,35 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ApiError } from '@/api/client';
+import type { Plan } from '@/api/types';
+import { cancelPlan, createPlan, getPlan, updatePlan } from './plansApi';
+
+const planKey = (id: number | null) => ['plans', id] as const;
+
+/** Un id que no es un entero positivo se trata como inexistente, sin llamar a la API. */
+export const parsePlanId = (raw: string | undefined) =>
+  raw && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
+
+export const usePlan = (id: number | null) =>
+  useQuery({ queryKey: planKey(id), queryFn: () => getPlan(id!), enabled: id !== null });
+
+/** true si el plan no existe: id inválido o 404 del servidor (también si es ajeno). */
+export const isPlanNotFound = (id: number | null, error: unknown) =>
+  id === null || (error instanceof ApiError && error.status === 404);
+
+/** Deja el plan cargado con la respuesta; ante un 409 (ya cancelado o pasado) lo vuelve a pedir. */
+function useSavePlan<V>(save: (variables: V) => Promise<Plan>, id?: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: save,
+    onSuccess: (plan) => queryClient.setQueryData(planKey(plan.id), plan),
+    onError: (error) => {
+      if (id !== undefined && error instanceof ApiError && error.status === 409)
+        void queryClient.invalidateQueries({ queryKey: planKey(id) });
+    },
+  });
+}
+
+export const useCreatePlan = () => useSavePlan(createPlan);
+export const useUpdatePlan = (id: number) =>
+  useSavePlan((data: Parameters<typeof updatePlan>[1]) => updatePlan(id, data), id);
+export const useCancelPlan = (id: number) => useSavePlan(() => cancelPlan(id), id);

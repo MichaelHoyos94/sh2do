@@ -5,6 +5,9 @@ import { RegisterPage } from '@/features/auth/RegisterPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { RedirectIfAuthenticated, RequireAuth } from '@/features/auth/RouteGuards';
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
+import { EditPlanPage } from '@/features/plans/EditPlanPage';
+import { NewPlanPage } from '@/features/plans/NewPlanPage';
+import { PlanDetailPage } from '@/features/plans/PlanDetailPage';
 import { EditTaskPage } from '@/features/tasks/EditTaskPage';
 import { NewTaskPage } from '@/features/tasks/NewTaskPage';
 import { TaskDetailPage } from '@/features/tasks/TaskDetailPage';
@@ -40,6 +43,9 @@ export const routes: RouteObject[] = [
           { path: '/tasks/:taskId', element: <TaskDetailPage /> },
           { path: '/tasks/:taskId/edit', element: <EditTaskPage /> },
           { path: '/tasks/:taskId/reminders', element: <TaskRemindersPage /> },
+          { path: '/plans/new', element: <NewPlanPage /> },
+          { path: '/plans/:planId', element: <PlanDetailPage /> },
+          { path: '/plans/:planId/edit', element: <EditPlanPage /> },
           { path: '/tags', element: <TagsPage /> },
           { path: '/settings/notifications', element: <NotificationSettingsPage /> },
           { path: '*', element: <NotFoundPage /> },

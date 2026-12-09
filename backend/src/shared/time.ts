@@ -16,6 +16,13 @@ export function toUtcInstant(date: string | null, time: string | null, zone: str
   return local.toUTC().toJSDate();
 }
 
+/** `YYYY-MM-DD` que existe en el calendario (rechaza 2026-02-30). */
+export const isCalendarDate = (value: string) => {
+  const [y, m, d] = value.split('-').map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(y, m - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+};
+
 /** `YYYY-MM-DD` de una columna DATE de Prisma (medianoche UTC). */
 export const dateColumnToString = (value: Date | null): string | null =>
   value ? value.toISOString().slice(0, 10) : null;

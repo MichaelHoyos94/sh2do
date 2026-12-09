@@ -10,6 +10,7 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-primary text-primary-foreground hover:bg-primary-hover',
         outline: 'border border-input bg-card text-foreground hover:bg-muted',
+        destructive: 'bg-destructive text-primary-foreground hover:opacity-90',
         link: 'min-h-0 px-0 text-primary underline underline-offset-4 hover:text-primary-hover',
       },
     },
