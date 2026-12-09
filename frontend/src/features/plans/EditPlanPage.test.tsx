@@ -29,7 +29,9 @@ describe('EditPlanPage', () => {
     expect(screen.getByLabelText('Ubicación (opcional)')).toHaveValue('Casa de Ana');
     // La zona del plan se anuncia al enfocar Fecha u Hora (QA M2).
     expect(date).toHaveAccessibleDescription(/zona horaria del plan: America\/Bogota/);
-    expect(screen.getByLabelText('Hora')).toHaveAccessibleDescription(/zona horaria del plan: America\/Bogota/);
+    expect(screen.getByLabelText('Hora')).toHaveAccessibleDescription(
+      /zona horaria del plan: America\/Bogota/,
+    );
 
     await user.clear(date);
     await user.type(date, '2026-12-22');

@@ -4,6 +4,7 @@ import { validateBody } from '../../shared/http/validate.js';
 import { requireAuth } from '../auth/require-auth.middleware.js';
 import { requireVerifiedEmail } from '../auth/require-verified-email.middleware.js';
 import { cancelPlan, createPlan, getPlan, updatePlan } from './plans.controller.js';
+import { shareLinksRoutes } from '../share-links/share-links.routes.js';
 import { createPlanSchema, planIdParamSchema, updatePlanSchema } from './plans.schemas.js';
 
 /** Un id que no es un entero positivo no puede ser de nadie: 404 como uno inexistente, y antes de validar el body. */
@@ -22,3 +23,4 @@ plansRoutes.post('/', requireVerifiedEmail, validateBody(createPlanSchema), crea
 plansRoutes.get('/:planId', validatePlanId, getPlan);
 plansRoutes.patch('/:planId', validatePlanId, validateBody(updatePlanSchema), updatePlan);
 plansRoutes.post('/:planId/cancel', validatePlanId, cancelPlan);
+plansRoutes.use('/:planId/share-link', validatePlanId, shareLinksRoutes);

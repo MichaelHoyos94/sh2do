@@ -20,6 +20,12 @@ export const plansRepository = {
   findOwned: (id: number, userId: number) =>
     prisma.plan.findFirst({ where: { id, createdByUserId: userId } }),
 
+  /** Como `findOwned`, pero bloquea la fila hasta el fin de la transacción, para serializar escrituras sobre el plan. */
+  async findOwnedForUpdate(db: Db, id: number, userId: number) {
+    await db.$queryRaw`SELECT id FROM plans WHERE id = ${id} AND created_by_user_id = ${userId} FOR UPDATE`;
+    return db.plan.findFirst({ where: { id, createdByUserId: userId } });
+  },
+
   update: (id: number, data: PlanData, now: Date) =>
     prisma.plan.update({ where: { id }, data: { ...data, updatedAt: now } }),
 

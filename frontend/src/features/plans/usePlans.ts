@@ -1,7 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
 import type { Plan } from '@/api/types';
-import { cancelPlan, createPlan, getPlan, updatePlan } from './plansApi';
+import {
+  cancelPlan,
+  createPlan,
+  createShareLink,
+  getPlan,
+  getShareLink,
+  updatePlan,
+} from './plansApi';
 
 const planKey = (id: number | null) => ['plans', id] as const;
 
@@ -33,3 +40,24 @@ export const useCreatePlan = () => useSavePlan(createPlan);
 export const useUpdatePlan = (id: number) =>
   useSavePlan((data: Parameters<typeof updatePlan>[1]) => updatePlan(id, data), id);
 export const useCancelPlan = (id: number) => useSavePlan(() => cancelPlan(id), id);
+
+const shareLinkKey = (id: number) => ['plans', id, 'share-link'] as const;
+
+export const useShareLink = (id: number) =>
+  useQuery({ queryKey: shareLinkKey(id), queryFn: () => getShareLink(id) });
+
+/** Al generar, la consulta pasa a "tiene enlace"; ante un 409 se refresca el enlace y el plan (puede haberse cerrado). */
+export function useCreateShareLink(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => createShareLink(id),
+    onSuccess: ({ createdAt }) =>
+      queryClient.setQueryData(shareLinkKey(id), { shareLink: { createdAt } }),
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        void queryClient.invalidateQueries({ queryKey: shareLinkKey(id) });
+        void queryClient.invalidateQueries({ queryKey: planKey(id), exact: true });
+      }
+    },
+  });
+}

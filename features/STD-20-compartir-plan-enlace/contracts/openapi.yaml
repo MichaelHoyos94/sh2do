@@ -1,0 +1,169 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-20 Compartir un plan mediante enlace
+  version: 1.0.0
+  description: |
+    El creador de un plan genera un enlace público para compartirlo. Solo el creador accede;
+    un plan ajeno o inexistente responde `404`.
+
+    El token del enlace (32 bytes aleatorios, base64url) **solo aparece en la respuesta de `POST`**:
+    el servidor guarda únicamente su hash y no puede volver a mostrar la URL.
+    Un plan tiene como máximo un enlace vigente.
+
+    **Errores**: `application/problem+json` (RFC 9457) con `code` estable; `title`, `detail` y `message` en español.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: share-links
+
+security:
+  - bearerAuth: []
+
+paths:
+  /plans/{planId}/share-link:
+    parameters:
+      - $ref: '#/components/parameters/PlanId'
+    get:
+      tags: [share-links]
+      operationId: getShareLink
+      summary: Consultar si un plan propio tiene enlace vigente
+      description: Funciona con el plan en cualquier estado. Nunca devuelve el token ni la URL.
+      responses:
+        '200':
+          description: Estado del enlace del plan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareLinkStatus' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [share-links]
+      operationId: createShareLink
+      summary: Generar el enlace de un plan propio
+      description: |
+        Crea el enlace vigente del plan y devuelve su URL. Es la **única** vez que la URL se entrega.
+        Sin body. El plan debe estar activo (`409 PLAN_CANCELLED` / `PLAN_FINISHED`) y no tener
+        ya un enlace vigente (`409 SHARE_LINK_EXISTS`).
+      responses:
+        '201':
+          description: Enlace generado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareLinkCreated' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/ShareConflict' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    PlanId:
+      name: planId
+      in: path
+      required: true
+      description: Un id que no sea un entero positivo responde `404`.
+      schema: { type: integer, minimum: 1 }
+  responses:
+    Unauthenticated:
+      description: Sin sesión o con un access token inválido o vencido (`UNAUTHENTICATED`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: El plan no existe o es de otro usuario (`NOT_FOUND`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/not-found
+            title: No encontrado
+            status: 404
+            detail: Este plan no existe.
+            code: NOT_FOUND
+    ShareConflict:
+      description: |
+        No se puede generar el enlace: el plan ya tiene uno vigente (`SHARE_LINK_EXISTS`),
+        está cancelado (`PLAN_CANCELLED`) o ya pasó su hora de inicio (`PLAN_FINISHED`).
+        El estado del plan se comprueba primero; cancelado tiene prioridad sobre finalizado.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            exists:
+              value:
+                type: https://sh2do.app/problems/share-link-exists
+                title: Enlace ya creado
+                status: 409
+                detail: Este plan ya tiene un enlace para compartir.
+                code: SHARE_LINK_EXISTS
+            cancelled:
+              value:
+                type: https://sh2do.app/problems/plan-cancelled
+                title: Plan cancelado
+                status: 409
+                detail: Este plan está cancelado y ya no se puede modificar.
+                code: PLAN_CANCELLED
+            finished:
+              value:
+                type: https://sh2do.app/problems/plan-finished
+                title: Plan finalizado
+                status: 409
+                detail: Este plan ya pasó y es de solo lectura.
+                code: PLAN_FINISHED
+  schemas:
+    ShareLinkStatus:
+      type: object
+      additionalProperties: false
+      required: [shareLink]
+      properties:
+        shareLink:
+          description: El enlace vigente, o `null` si el plan no tiene.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [createdAt]
+              properties:
+                createdAt: { type: string, format: date-time, description: 'Instante UTC (`Z`).' }
+            - type: 'null'
+    ShareLinkCreated:
+      type: object
+      additionalProperties: false
+      required: [url, createdAt]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: '`{APP_URL}/p/{token}`, con un token base64url de 43 caracteres. No se vuelve a entregar.'
+          example: http://localhost:5173/p/3q2-7wAbCdEfGhIjKlMnOpQrStUvWxYz0123456789A
+        createdAt: { type: string, format: date-time, description: 'Instante UTC (`Z`).' }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHENTICATED
+            - NOT_FOUND
+            - PLAN_CANCELLED
+            - PLAN_FINISHED
+            - SHARE_LINK_EXISTS
+            - INTERNAL_ERROR
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }

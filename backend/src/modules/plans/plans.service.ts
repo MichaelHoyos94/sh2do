@@ -1,6 +1,6 @@
 import type { Plan } from '../../generated/prisma/client.js';
 import { clock } from '../../shared/clock.js';
-import { runInTransaction } from '../../shared/db/prisma.js';
+import { runInTransaction, type Db } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/http/problem.js';
 import {
   dateColumnToString,
@@ -32,13 +32,18 @@ function futureStart(date: string, time: string, timezone: string, now: Date) {
   return startsAtUtc;
 }
 
-async function findOwnedOrThrow(userId: number, planId: number) {
-  const plan = await plansRepository.findOwned(planId, userId);
+/** Plan propio o 404. Con `tx` bloquea la fila (FOR UPDATE) hasta que termine la transacción. */
+async function requireOwned(userId: number, planId: number, tx?: Db) {
+  const plan = tx
+    ? await plansRepository.findOwnedForUpdate(tx, planId, userId)
+    : await plansRepository.findOwned(planId, userId);
   if (!plan) throw notFound();
   return plan;
 }
 
 export const plansService = {
+  requireOwned,
+
   /** Un plan cancelado o pasado es de solo lectura; cancelado tiene prioridad (R-09). STD-22 lo reutiliza para las respuestas. */
   assertOpen(plan: Pick<Plan, 'status' | 'startsAtUtc'>, now: Date) {
     const state = planState(plan, now);
@@ -77,11 +82,11 @@ export const plansService = {
   },
 
   async getOwned(userId: number, planId: number) {
-    return toPlanDto(await findOwnedOrThrow(userId, planId), clock.now());
+    return toPlanDto(await requireOwned(userId, planId), clock.now());
   },
 
   async update(userId: number, planId: number, input: UpdatePlanInput) {
-    const plan = await findOwnedOrThrow(userId, planId);
+    const plan = await requireOwned(userId, planId);
     const now = clock.now();
     plansService.assertOpen(plan, now);
 
@@ -126,7 +131,7 @@ export const plansService = {
   },
 
   async cancel(userId: number, planId: number) {
-    const plan = await findOwnedOrThrow(userId, planId);
+    const plan = await requireOwned(userId, planId);
     const now = clock.now();
     plansService.assertOpen(plan, now);
     return toPlanDto(await plansRepository.cancel(planId, now), now);

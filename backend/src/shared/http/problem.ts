@@ -16,6 +16,7 @@ export type ProblemCode =
   | 'TASK_NOT_SCHEDULED'
   | 'PLAN_CANCELLED'
   | 'PLAN_FINISHED'
+  | 'SHARE_LINK_EXISTS'
   | 'INTERNAL_ERROR';
 
 const DEFAULTS: Record<ProblemCode, { status: number; title: string }> = {
@@ -36,6 +37,7 @@ const DEFAULTS: Record<ProblemCode, { status: number; title: string }> = {
   TASK_NOT_SCHEDULED: { status: 409, title: 'Pendiente sin fecha y hora' },
   PLAN_CANCELLED: { status: 409, title: 'Plan cancelado' },
   PLAN_FINISHED: { status: 409, title: 'Plan finalizado' },
+  SHARE_LINK_EXISTS: { status: 409, title: 'Enlace ya creado' },
   INTERNAL_ERROR: { status: 500, title: 'Error interno' },
 };
 
