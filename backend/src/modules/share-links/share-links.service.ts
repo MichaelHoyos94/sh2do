@@ -5,8 +5,21 @@ import { AppError } from '../../shared/http/problem.js';
 import { generateToken, hashToken } from '../../shared/security/tokens.js';
 import { plansService } from '../plans/plans.service.js';
 import { shareLinksRepository } from './share-links.repository.js';
+import { shareTokenSchema } from './share-links.schemas.js';
+
+const unavailable = () => new AppError('NOT_FOUND', 'Este enlace no está disponible.');
 
 export const shareLinksService = {
+  /** Formato inválido, inexistente y revocado responden lo mismo (404). Con `viewerId` (sesión) se añaden los detalles. */
+  async getSharedPlan(token: string, viewerId?: number) {
+    if (!shareTokenSchema.safeParse(token).success) throw unavailable();
+    const link = await shareLinksRepository.findActiveByHash(hashToken(token));
+    if (!link) throw unavailable();
+    const plan = await plansService.getSharedView(link.planId, { withDetails: viewerId != null });
+    if (!plan) throw unavailable();
+    return plan;
+  },
+
   async getStatus(userId: number, planId: number) {
     await plansService.requireOwned(userId, planId);
     const link = await shareLinksRepository.findActive(planId);

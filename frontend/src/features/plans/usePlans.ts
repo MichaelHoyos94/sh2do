@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
 import type { Plan } from '@/api/types';
+import { useAuth } from '@/features/auth/AuthProvider';
 import {
   cancelPlan,
   createPlan,
   createShareLink,
   getPlan,
   getShareLink,
+  getSharedPlan,
   updatePlan,
 } from './plansApi';
 
@@ -59,5 +61,15 @@ export function useCreateShareLink(id: number) {
         void queryClient.invalidateQueries({ queryKey: planKey(id), exact: true });
       }
     },
+  });
+}
+
+/** Espera a que se resuelva la sesión y la incluye en la clave: si se pierde, la consulta se repite como anónima. */
+export function useSharedPlan(token: string) {
+  const status = useAuth().status;
+  return useQuery({
+    queryKey: ['shared-plan', token, status],
+    queryFn: () => getSharedPlan(token, status === 'authenticated'),
+    enabled: status !== 'loading',
   });
 }

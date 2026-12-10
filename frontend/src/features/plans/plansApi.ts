@@ -4,6 +4,7 @@ import type {
   Plan,
   ShareLinkCreated,
   ShareLinkStatus,
+  SharedPlan,
   UpdatePlanRequest,
 } from '@/api/types';
 
@@ -18,3 +19,7 @@ export const getShareLink = (id: number) =>
   request<ShareLinkStatus>('GET', `/plans/${id}/share-link`, { auth: true });
 export const createShareLink = (id: number) =>
   request<ShareLinkCreated>('POST', `/plans/${id}/share-link`, { auth: true });
+
+/** Sesión opcional: el Bearer solo se envía si hay sesión, así un anónimo nunca recibe un 401. */
+export const getSharedPlan = (token: string, authenticated: boolean) =>
+  request<SharedPlan>('GET', `/share-links/${encodeURIComponent(token)}`, { auth: authenticated });

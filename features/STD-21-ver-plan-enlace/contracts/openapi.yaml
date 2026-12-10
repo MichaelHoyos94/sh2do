@@ -1,0 +1,124 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-21 Ver un plan desde el enlace sin cuenta
+  version: 1.0.0
+  description: |
+    Lectura pública de un plan mediante el token de su enlace (`{APP_URL}/p/{token}`, STD-20).
+    La sesión es **opcional**: sin ella solo se ven los datos básicos (D-08: título, fecha y hora,
+    ubicación y estado); con ella, también la descripción y las notas (`details`).
+    Nunca se exponen datos de los asistentes ni del creador.
+
+    Un enlace revocado, inexistente o con formato inválido responde el mismo `404`.
+
+    **Errores**: `application/problem+json` (RFC 9457) con `code` estable; `title`, `detail` y `message` en español.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: share-links
+
+paths:
+  /share-links/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        description: Token del enlace (43 caracteres base64url). Un valor con otro formato responde `404`.
+        schema: { type: string }
+    get:
+      tags: [share-links]
+      operationId: getSharedPlan
+      summary: Ver el plan de un enlace vigente
+      description: |
+        Sesión opcional: sin `Authorization` se responde como anónimo; con un Bearer inválido o vencido, `401`.
+        Límite de 30 consultas por minuto e IP (`429`). La respuesta no se guarda en caché (`Cache-Control: no-store`).
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: El plan, con `details` solo si hay sesión.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharedPlan' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthenticated:
+      description: Se envió un access token inválido o vencido (`UNAUTHENTICATED`). Sin token no se responde `401`.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: El enlace está revocado, no existe o tiene un formato inválido (`NOT_FOUND`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/not-found
+            title: No encontrado
+            status: 404
+            detail: Este enlace no está disponible.
+            code: NOT_FOUND
+    TooManyRequests:
+      description: Demasiadas consultas desde la misma IP (`TOO_MANY_REQUESTS`).
+      headers:
+        Retry-After:
+          description: Segundos hasta poder reintentar.
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    PlanState:
+      type: string
+      enum: [active, cancelled, finished]
+      description: '`cancelled` tiene prioridad; `finished` cuando ya llegó la hora de inicio.'
+    SharedPlan:
+      type: object
+      additionalProperties: false
+      required: [title, startDate, startTime, timezone, startsAt, locationText, state, details]
+      properties:
+        title: { type: string }
+        startDate: { type: string, format: date, description: 'Fecha local en la zona del plan (`YYYY-MM-DD`).' }
+        startTime: { type: string, pattern: '^\d{2}:\d{2}$', description: 'Hora local en la zona del plan (`HH:mm`).' }
+        timezone: { type: string, description: Zona IANA del plan. }
+        startsAt: { type: string, format: date-time, description: 'Instante de inicio en UTC (`Z`).' }
+        locationText: { type: ['string', 'null'] }
+        state: { $ref: '#/components/schemas/PlanState' }
+        details:
+          description: Solo con sesión iniciada; `null` sin sesión.
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [description, notes]
+              properties:
+                description: { type: ['string', 'null'] }
+                notes: { type: ['string', 'null'] }
+            - type: 'null'
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - UNAUTHENTICATED
+            - NOT_FOUND
+            - TOO_MANY_REQUESTS
+            - INTERNAL_ERROR

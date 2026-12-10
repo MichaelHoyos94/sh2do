@@ -16,6 +16,8 @@ export const plansRepository = {
     return db.plan.create({ data: { ...fields, createdAt: now, updatedAt: now } });
   },
 
+  findById: (id: number) => prisma.plan.findUnique({ where: { id } }),
+
   /** Busca por id y creador a la vez: lo ajeno es indistinguible de lo inexistente (R-07). */
   findOwned: (id: number, userId: number) =>
     prisma.plan.findFirst({ where: { id, createdByUserId: userId } }),
