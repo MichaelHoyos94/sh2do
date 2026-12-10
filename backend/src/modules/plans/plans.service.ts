@@ -15,6 +15,7 @@ import { plansRepository } from './plans.repository.js';
 import {
   planState,
   toPlanDto,
+  toSharedPlanDto,
   type CreatePlanInput,
   type UpdatePlanInput,
 } from './plans.schemas.js';
@@ -83,6 +84,16 @@ export const plansService = {
 
   async getOwned(userId: number, planId: number) {
     return toPlanDto(await requireOwned(userId, planId), clock.now());
+  },
+
+  /**
+   * Vista de quien llega por el enlace (STD-21): la autoriza el token, que valida `share-links`.
+   * Sin plan devuelve `null`, para que `share-links` responda su propio 404 uniforme (R-05).
+   */
+  async getSharedView(planId: number, { withDetails }: { withDetails: boolean }) {
+    const plan = await plansRepository.findById(planId);
+    if (!plan) return null;
+    return toSharedPlanDto(plan, clock.now(), withDetails);
   },
 
   async update(userId: number, planId: number, input: UpdatePlanInput) {

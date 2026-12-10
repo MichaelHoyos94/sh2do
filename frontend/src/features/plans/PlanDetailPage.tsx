@@ -1,7 +1,5 @@
-import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { describeError } from '@/api/client';
-import type { PlanState } from '@/api/types';
 import { PageTitle } from '@/components/PageTitle';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -10,16 +8,11 @@ import { Card } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { formatInstant } from '@/features/tasks/format';
 import { CancelPlanDialog } from './CancelPlanDialog';
-import { formatPlanStart, STATE_LABELS } from './format';
+import { Detail, Empty } from './PlanDetail';
+import { formatPlanStart, STATE_LABELS, STATE_VARIANT } from './format';
 import { PlanNotFound } from './PlanNotFound';
 import { ShareLinkSection } from './ShareLinkSection';
 import { isPlanNotFound, parsePlanId, useCancelPlan, usePlan } from './usePlans';
-
-const STATE_VARIANT = {
-  active: 'success',
-  cancelled: 'destructive',
-  finished: 'neutral',
-} as const satisfies Record<PlanState, 'success' | 'destructive' | 'neutral'>;
 
 export function PlanDetailPage() {
   const id = parsePlanId(useParams().planId);
@@ -96,18 +89,5 @@ export function PlanDetailPage() {
       </Card>
       <ShareLinkSection plan={plan} />
     </div>
-  );
-}
-
-const Empty = ({ children }: { children: string }) => (
-  <span className="text-muted-foreground">{children}</span>
-);
-
-function Detail({ term, children }: { term: string; children: ReactNode }) {
-  return (
-    <>
-      <dt className="text-sm font-medium text-muted-foreground">{term}</dt>
-      <dd className="whitespace-pre-wrap break-words">{children}</dd>
-    </>
   );
 }

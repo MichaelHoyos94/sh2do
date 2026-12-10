@@ -5,6 +5,10 @@ export const shareLinksRepository = {
   findActive: (planId: number, db: Db = prisma) =>
     db.planShareLink.findFirst({ where: { planId, revokedAt: null } }),
 
+  /** Enlace vigente por el hash de su token, si lo hay. */
+  findActiveByHash: (tokenHash: string) =>
+    prisma.planShareLink.findFirst({ where: { tokenHash, revokedAt: null } }),
+
   create: (db: Db, data: { planId: number; tokenHash: string; now: Date }) =>
     db.planShareLink.create({
       data: { planId: data.planId, tokenHash: data.tokenHash, createdAt: data.now },

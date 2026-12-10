@@ -8,6 +8,7 @@ import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
 import { EditPlanPage } from '@/features/plans/EditPlanPage';
 import { NewPlanPage } from '@/features/plans/NewPlanPage';
 import { PlanDetailPage } from '@/features/plans/PlanDetailPage';
+import { SharedPlanPage } from '@/features/plans/SharedPlanPage';
 import { EditTaskPage } from '@/features/tasks/EditTaskPage';
 import { NewTaskPage } from '@/features/tasks/NewTaskPage';
 import { TaskDetailPage } from '@/features/tasks/TaskDetailPage';
@@ -30,6 +31,7 @@ export const routes: RouteObject[] = [
   // Pública y sin guardas: funciona con o sin sesión.
   { path: '/verify-email', element: <VerifyEmailPage /> },
   { path: '/reset-password', element: <ResetPasswordPage /> },
+  { path: '/p/:token', element: <SharedPlanPage /> },
   {
     // Todo lo demás es privado; sin sesión incluso una URL inexistente va a /login.
     element: <RequireAuth />,

@@ -62,6 +62,20 @@ export type PlanState = 'active' | 'cancelled' | 'finished';
 export const planState = (plan: Pick<Plan, 'status' | 'startsAtUtc'>, now: Date): PlanState =>
   plan.status === 'cancelled' ? 'cancelled' : now >= plan.startsAtUtc ? 'finished' : 'active';
 
+/** Lista blanca para quien llega por el enlace: sin ids, creador ni participantes. `details` solo con sesión. */
+export function toSharedPlanDto(plan: Plan, now: Date, withDetails: boolean) {
+  return {
+    title: plan.title,
+    startDate: dateColumnToString(plan.startLocalDate)!,
+    startTime: timeColumnToString(plan.startLocalTime)!,
+    timezone: plan.timezone,
+    startsAt: plan.startsAtUtc.toISOString(),
+    locationText: plan.locationText,
+    state: planState(plan, now),
+    details: withDetails ? { description: plan.description, notes: plan.notes } : null,
+  };
+}
+
 export function toPlanDto(plan: Plan, now: Date) {
   return {
     id: plan.id,

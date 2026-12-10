@@ -28,3 +28,9 @@ export function formatPlanStart(
   const original = timeZone === plan.timezone ? null : `${plan.startTime} (${plan.timezone})`;
   return { local, original };
 }
+
+export const STATE_VARIANT = {
+  active: 'success',
+  cancelled: 'destructive',
+  finished: 'neutral',
+} as const satisfies Record<PlanState, 'success' | 'destructive' | 'neutral'>;
