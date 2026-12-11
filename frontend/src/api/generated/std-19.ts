@@ -35,7 +35,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Consultar un plan propio */
+        /** Consultar un plan propio (desde STD-23, también uno al que voy) */
         get: operations["getPlan"];
         put?: never;
         post?: never;
@@ -121,6 +121,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+            /** @description Añadido en STD-23. `true` si soy quien organiza el plan (siempre en crear, editar y cancelar); `false` si soy un asistente `going`. */
+            isCreator: boolean;
         };
         CreatePlanRequest: {
             /** @description Se recorta. Vacío tras recortar → `422`. */

@@ -44,7 +44,7 @@ export function PlanDetailPage() {
       <Card className="space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <PageTitle className="break-words">{plan.title}</PageTitle>
-          {plan.state === 'active' && (
+          {plan.isCreator && plan.state === 'active' && (
             <div className="flex flex-wrap gap-3">
               <Button asChild variant="outline">
                 <Link to={`/plans/${plan.id}/edit`}>Editar</Link>
@@ -56,6 +56,11 @@ export function PlanDetailPage() {
         <div className="flex flex-wrap items-center gap-2">
           {/* El estado va siempre en texto: el color es solo un refuerzo. */}
           <Badge variant={STATE_VARIANT[plan.state]}>{STATE_LABELS[plan.state]}</Badge>
+          {!plan.isCreator && (
+            <p className="text-sm font-semibold">
+              {plan.state === 'active' ? 'Vas a este plan.' : 'Confirmaste tu asistencia.'}
+            </p>
+          )}
         </div>
         {cancel.isSuccess && (
           // Al cancelar desaparece el botón que tenía el foco: el aviso lo recoge y lo anuncia.
@@ -88,8 +93,12 @@ export function PlanDetailPage() {
           )}
         </dl>
       </Card>
-      <ShareLinkSection plan={plan} />
-      <AttendeesSection planId={plan.id} />
+      {plan.isCreator && (
+        <>
+          <ShareLinkSection plan={plan} />
+          <AttendeesSection planId={plan.id} />
+        </>
+      )}
     </div>
   );
 }

@@ -32,6 +32,7 @@ export function EditPlanPage() {
     );
   }
   const plan = query.data;
+  if (!plan.isCreator) return <PlanNotFound />;
 
   // También cubre el 409 al guardar: el plan se vuelve a pedir y deja de estar activo.
   if (plan.state !== 'active') {

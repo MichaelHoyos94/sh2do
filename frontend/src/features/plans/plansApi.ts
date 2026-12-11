@@ -1,6 +1,8 @@
 import { request } from '@/api/client';
 import type {
   CreatePlanRequest,
+  MyPlansPage,
+  MyPlansRole,
   MyRsvp,
   Plan,
   ParticipantsPage,
@@ -42,4 +44,10 @@ export function listParticipants(
   return request<ParticipantsPage>('GET', `/plans/${planId}/participants?${query}`, {
     auth: true,
   });
+}
+
+export function listMyPlans(role: MyPlansRole, cursor?: string | null) {
+  const query = new URLSearchParams({ role });
+  if (cursor) query.set('cursor', cursor);
+  return request<MyPlansPage>('GET', `/plans?${query}`, { auth: true });
 }

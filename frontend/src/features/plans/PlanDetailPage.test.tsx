@@ -189,3 +189,31 @@ describe('PlanDetailPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Error interno.');
   });
 });
+
+describe('PlanDetailPage de un asistente', () => {
+  it('CA-02: es de solo lectura, sin editar, cancelar, enlace ni respuestas', async () => {
+    const fetchMock = mockApi({
+      'POST /auth/refresh': verifiedSession,
+      'GET /plans/5': () => json(200, makePlan({ isCreator: false })),
+    });
+    renderApp('/plans/5');
+
+    expect(await screen.findByText('Vas a este plan.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Editar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancelar plan' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Respuestas' })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/share-link'))).toBe(false);
+    expect(fetchMock.mock.calls.some(([url]) => url.includes('/participants'))).toBe(false);
+  });
+
+  it('con el plan cerrado, el texto no habla en presente', async () => {
+    mockApi({
+      'POST /auth/refresh': verifiedSession,
+      'GET /plans/5': () => json(200, makePlan({ isCreator: false, state: 'finished' })),
+    });
+    renderApp('/plans/5');
+
+    expect(await screen.findByText('Confirmaste tu asistencia.')).toBeInTheDocument();
+    expect(screen.queryByText('Vas a este plan.')).not.toBeInTheDocument();
+  });
+});

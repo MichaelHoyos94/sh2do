@@ -1,0 +1,204 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-23 Consultar Mis planes
+  version: 1.0.0
+  description: |
+    `Mis planes`: los planes **activos** (no cancelados y con la hora aún por llegar) que organizo o a los que
+    respondí `going`. El historial (pasados y cancelados) es STD-27.
+
+    El detalle de un plan (`GET /plans/{planId}`) se abre para el creador y para quien tiene `going`, en
+    cualquier estado del plan y sin depender del enlace: revocarlo no quita el acceso. Editar, cancelar,
+    el enlace y la lista de respuestas siguen siendo solo del creador.
+
+    El esquema `Plan` (también en las respuestas de crear, editar y cancelar de STD-19) incluye `isCreator`.
+
+    **Errores**: `application/problem+json` (RFC 9457) con `code` estable; `title`, `detail` y `message` en español.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: plans
+
+security:
+  - bearerAuth: []
+
+paths:
+  /plans:
+    get:
+      tags: [plans]
+      operationId: listMyPlans
+      summary: Mis planes próximos
+      description: |
+        Planes activos en los que soy creador o tengo `going`. Con `not_going` el plan no aparece.
+        Orden por `startsAt` ascendente (el más cercano primero) y `id` como desempate. Paginación por cursor.
+      parameters:
+        - name: role
+          in: query
+          required: false
+          description: '`all` = todos · `created` = los que organizo · `attending` = de otros usuarios con `going`. Inválido → `422` en `role`.'
+          schema: { $ref: '#/components/schemas/MyPlansRole' }
+        - name: cursor
+          in: query
+          required: false
+          description: Valor de `nextCursor` de la página anterior. Opaco para el cliente. Inválido → `422` en `cursor` ("El cursor no es válido.").
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          description: Entre 1 y 100; por defecto 20. Fuera de rango → `422` en `limit` ("El límite debe ser un entero entre 1 y 100.").
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Una página de mis planes próximos.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyPlansPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /plans/{planId}:
+    parameters:
+      - name: planId
+        in: path
+        required: true
+        description: Un id que no sea un entero positivo responde `404`.
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [plans]
+      operationId: getPlan
+      summary: Consultar un plan propio o al que voy
+      description: |
+        Responde al creador y a quien tiene `going`, en cualquier estado del plan, aunque el enlace esté revocado.
+        Un plan ajeno, inexistente o con mi respuesta `not_going` responde `404`.
+      responses:
+        '200':
+          description: El plan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthenticated:
+      description: Sin sesión o con un access token inválido o vencido (`UNAUTHENTICATED`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: El plan no existe, es de otro usuario o respondí `not_going` (`NOT_FOUND`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/not-found
+            title: No encontrado
+            status: 404
+            detail: Este plan no existe.
+            code: NOT_FOUND
+    ValidationError:
+      description: Datos inválidos (`VALIDATION_ERROR`), con un error por campo.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/validation-error
+            title: Datos inválidos
+            status: 422
+            detail: Revisa los campos marcados.
+            code: VALIDATION_ERROR
+            errors:
+              - field: role
+                message: Elige «all», «created» o «attending».
+  schemas:
+    MyPlansRole:
+      type: string
+      enum: [all, created, attending]
+      default: all
+    LocalDate:
+      type: string
+      pattern: '^\d{4}-\d{2}-\d{2}$'
+      description: Fecha local del plan (`YYYY-MM-DD`) en su zona.
+      examples: ['2026-12-24']
+    LocalTime:
+      type: string
+      pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+      description: Hora local del plan (`HH:mm`, 24 horas) en su zona.
+      examples: ['19:30']
+    PlanState:
+      type: string
+      enum: [active, cancelled, finished]
+      description: Derivado. `cancelled` tiene prioridad sobre `finished`.
+    MyPlanItem:
+      type: object
+      additionalProperties: false
+      required: [id, title, startDate, startTime, timezone, startsAt, locationText, isCreator]
+      properties:
+        id: { type: integer }
+        title: { type: string, maxLength: 200 }
+        startDate: { $ref: '#/components/schemas/LocalDate' }
+        startTime: { $ref: '#/components/schemas/LocalTime' }
+        timezone: { type: string, description: Zona IANA del plan. }
+        startsAt: { type: string, format: date-time, description: Instante de inicio en UTC. }
+        locationText: { type: [string, 'null'], maxLength: 255 }
+        isCreator: { type: boolean, description: '`true` si lo organizo; `false` si voy a un plan de otro usuario.' }
+    MyPlansPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/MyPlanItem' }
+        nextCursor: { type: ['string', 'null'], description: '`null` si no hay más páginas.' }
+    Plan:
+      type: object
+      additionalProperties: false
+      required:
+        [id, title, description, notes, locationText, startDate, startTime, timezone, startsAt, state, cancelledAt, createdAt, updatedAt, isCreator]
+      properties:
+        id: { type: integer }
+        title: { type: string, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        notes: { type: [string, 'null'], maxLength: 5000 }
+        locationText: { type: [string, 'null'], maxLength: 255 }
+        startDate: { $ref: '#/components/schemas/LocalDate' }
+        startTime: { $ref: '#/components/schemas/LocalTime' }
+        timezone: { type: string, description: Zona IANA del plan (la del creador al crearlo). }
+        startsAt: { type: string, format: date-time, description: Instante de inicio en UTC. }
+        state: { $ref: '#/components/schemas/PlanState' }
+        cancelledAt: { type: [string, 'null'], format: date-time }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        isCreator:
+          type: boolean
+          description: '`true` si soy quien organiza el plan (siempre en crear, editar y cancelar); `false` si soy un asistente `going`.'
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHENTICATED
+            - NOT_FOUND
+            - INTERNAL_ERROR
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }

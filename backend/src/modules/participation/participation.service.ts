@@ -15,6 +15,13 @@ export const participationService = {
   addCreator: (planId: number, userId: number, now: Date, tx?: Db) =>
     participationRepository.create({ planId, userId, rsvpStatus: 'going', respondedAt: now }, tx),
 
+  goingPlanIds: (userId: number) => participationRepository.listPlanIdsByUser(userId, 'going'),
+
+  async isGoing(planId: number, userId: number) {
+    const row = await participationRepository.findByPlanAndUser(planId, userId);
+    return row?.rsvpStatus === 'going';
+  },
+
   async getResponse(plan: { id: number; createdByUserId: number }, userId: number) {
     const row = await participationRepository.findByPlanAndUser(plan.id, userId);
     return toMyRsvp(row, plan.createdByUserId === userId);

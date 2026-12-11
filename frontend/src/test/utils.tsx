@@ -24,6 +24,8 @@ export function mockApi(overrides: Record<string, Handler>) {
     // El detalle del plan 5 pide sus respuestas: por defecto, nadie ha respondido.
     'GET /plans/5/participants?response=going': noParticipants,
     'GET /plans/5/participants?response=not_going': noParticipants,
+    // Mis planes: por defecto, vacío.
+    'GET /plans?role=all': () => json(200, { items: [], nextCursor: null }),
     ...overrides,
   };
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -124,6 +126,7 @@ export const makePlan = (overrides: Partial<Plan> = {}): Plan => ({
   cancelledAt: null,
   createdAt: '2026-12-01T10:00:00.000Z',
   updatedAt: '2026-12-01T10:00:00.000Z',
+  isCreator: true,
   ...overrides,
 });
 
