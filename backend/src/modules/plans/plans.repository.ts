@@ -28,6 +28,12 @@ export const plansRepository = {
     return db.plan.findFirst({ where: { id, createdByUserId: userId } });
   },
 
+  /** Bloquea la fila del plan (sin importar el dueño) hasta el fin de la transacción; debe ser su primera lectura. */
+  async findByIdForUpdate(db: Db, id: number) {
+    await db.$queryRaw`SELECT id FROM plans WHERE id = ${id} FOR UPDATE`;
+    return db.plan.findUnique({ where: { id } });
+  },
+
   update: (id: number, data: PlanData, now: Date) =>
     prisma.plan.update({ where: { id }, data: { ...data, updatedAt: now } }),
 

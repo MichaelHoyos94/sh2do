@@ -1,4 +1,5 @@
 import type { RequestHandler } from 'express';
+import type { ListParticipantsQuery } from '../participation/participation.schemas.js';
 import { plansService } from './plans.service.js';
 
 export const createPlan: RequestHandler = async (req, res) => {
@@ -13,6 +14,16 @@ export const getPlan: RequestHandler = async (req, res) => {
 
 export const updatePlan: RequestHandler = async (req, res) => {
   res.json(await plansService.update(req.user!.id, Number(req.params.planId), req.body));
+};
+
+export const listParticipants: RequestHandler = async (req, res) => {
+  res.json(
+    await plansService.listParticipants(
+      req.user!.id,
+      Number(req.params.planId),
+      req.query as unknown as ListParticipantsQuery,
+    ),
+  );
 };
 
 export const cancelPlan: RequestHandler = async (req, res) => {

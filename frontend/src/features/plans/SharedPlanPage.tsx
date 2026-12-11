@@ -8,6 +8,7 @@ import { AuthShell } from '@/features/auth/AuthShell';
 import { withRedirect } from '@/lib/redirect';
 import { Detail, Empty } from './PlanDetail';
 import { formatPlanStart, STATE_LABELS, STATE_VARIANT } from './format';
+import { RsvpSection } from './RsvpSection';
 import { SharedPlanUnavailable } from './SharedPlanUnavailable';
 import { useSharedPlan } from './usePlans';
 
@@ -87,6 +88,7 @@ export function SharedPlanPage() {
       {plan.state === 'active' && user && !user.emailVerified && (
         <Alert variant="warning">Verifica tu correo para poder confirmar tu asistencia.</Alert>
       )}
+      {user?.emailVerified && <RsvpSection token={token} state={plan.state} />}
       {user && (
         <Link to="/" className="font-semibold text-primary underline underline-offset-4">
           Ir a Sh2do

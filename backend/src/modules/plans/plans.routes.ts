@@ -1,9 +1,16 @@
 import { Router, type RequestHandler } from 'express';
 import { AppError } from '../../shared/http/problem.js';
-import { validateBody } from '../../shared/http/validate.js';
+import { validateBody, validateQuery } from '../../shared/http/validate.js';
 import { requireAuth } from '../auth/require-auth.middleware.js';
 import { requireVerifiedEmail } from '../auth/require-verified-email.middleware.js';
-import { cancelPlan, createPlan, getPlan, updatePlan } from './plans.controller.js';
+import { listParticipantsQuerySchema } from '../participation/participation.schemas.js';
+import {
+  cancelPlan,
+  createPlan,
+  getPlan,
+  listParticipants,
+  updatePlan,
+} from './plans.controller.js';
 import { shareLinksRoutes } from '../share-links/share-links.routes.js';
 import { createPlanSchema, planIdParamSchema, updatePlanSchema } from './plans.schemas.js';
 
@@ -23,4 +30,10 @@ plansRoutes.post('/', requireVerifiedEmail, validateBody(createPlanSchema), crea
 plansRoutes.get('/:planId', validatePlanId, getPlan);
 plansRoutes.patch('/:planId', validatePlanId, validateBody(updatePlanSchema), updatePlan);
 plansRoutes.post('/:planId/cancel', validatePlanId, cancelPlan);
+plansRoutes.get(
+  '/:planId/participants',
+  validatePlanId,
+  validateQuery(listParticipantsQuerySchema),
+  listParticipants,
+);
 plansRoutes.use('/:planId/share-link', validatePlanId, shareLinksRoutes);

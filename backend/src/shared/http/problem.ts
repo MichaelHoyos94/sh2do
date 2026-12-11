@@ -17,6 +17,7 @@ export type ProblemCode =
   | 'PLAN_CANCELLED'
   | 'PLAN_FINISHED'
   | 'SHARE_LINK_EXISTS'
+  | 'CREATOR_CANNOT_DECLINE'
   | 'INTERNAL_ERROR';
 
 const DEFAULTS: Record<ProblemCode, { status: number; title: string }> = {
@@ -38,6 +39,7 @@ const DEFAULTS: Record<ProblemCode, { status: number; title: string }> = {
   PLAN_CANCELLED: { status: 409, title: 'Plan cancelado' },
   PLAN_FINISHED: { status: 409, title: 'Plan finalizado' },
   SHARE_LINK_EXISTS: { status: 409, title: 'Enlace ya creado' },
+  CREATOR_CANNOT_DECLINE: { status: 409, title: 'No puedes declinar' },
   INTERNAL_ERROR: { status: 500, title: 'Error interno' },
 };
 

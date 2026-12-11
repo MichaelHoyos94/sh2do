@@ -17,3 +17,18 @@ export const getSharedPlan: RequestHandler = async (req, res) => {
 export const createShareLink: RequestHandler = async (req, res) => {
   res.status(201).json(await shareLinksService.create(req.user!.id, Number(req.params.planId)));
 };
+
+// Con sesión; el límite es por usuario y no por IP, para no compartir cupo detrás de un proxy (STD-22 R-08).
+const rsvpLimit = (userId: number) => consume(`rl:plan-rsvp:${userId}`, 30, 60);
+
+export const getMyRsvp: RequestHandler = async (req, res) => {
+  await rsvpLimit(req.user!.id);
+  res.json(await shareLinksService.getMyRsvp(String(req.params.token), req.user!.id));
+};
+
+export const putMyRsvp: RequestHandler = async (req, res) => {
+  await rsvpLimit(req.user!.id);
+  res.json(
+    await shareLinksService.respond(String(req.params.token), req.user!.id, req.body.response),
+  );
+};

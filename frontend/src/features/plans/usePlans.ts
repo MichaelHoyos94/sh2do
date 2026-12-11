@@ -1,14 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
-import type { Plan } from '@/api/types';
+import type { Plan, RsvpResponse } from '@/api/types';
 import { useAuth } from '@/features/auth/AuthProvider';
 import {
   cancelPlan,
   createPlan,
   createShareLink,
   getPlan,
+  getMyRsvp,
   getShareLink,
   getSharedPlan,
+  listParticipants,
+  putMyRsvp,
   updatePlan,
 } from './plansApi';
 
@@ -73,3 +76,35 @@ export function useSharedPlan(token: string) {
     enabled: status !== 'loading',
   });
 }
+
+const rsvpKey = (token: string) => ['my-rsvp', token] as const;
+
+export function useMyRsvp(token: string) {
+  const status = useAuth().status;
+  return useQuery({
+    queryKey: rsvpKey(token),
+    queryFn: () => getMyRsvp(token),
+    enabled: status === 'authenticated',
+  });
+}
+
+/** Ante un 409 el plan pudo cerrarse: se vuelve a pedir el plan compartido para mostrar su estado real. */
+export function useRespond(token: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (response: RsvpResponse) => putMyRsvp(token, response),
+    onSuccess: (rsvp) => queryClient.setQueryData(rsvpKey(token), rsvp),
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409)
+        void queryClient.invalidateQueries({ queryKey: ['shared-plan', token] });
+    },
+  });
+}
+
+export const useParticipants = (planId: number, response: RsvpResponse) =>
+  useInfiniteQuery({
+    queryKey: ['plans', planId, 'participants', response],
+    queryFn: ({ pageParam }) => listParticipants(planId, response, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });

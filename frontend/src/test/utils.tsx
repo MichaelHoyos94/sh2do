@@ -21,6 +21,9 @@ export function mockApi(overrides: Record<string, Handler>) {
     'GET /tasks/7/reminders': () => json(200, { items: [] }),
     // El detalle del plan 5 pide su enlace para compartir: por defecto, sin enlace.
     'GET /plans/5/share-link': () => json(200, { shareLink: null }),
+    // El detalle del plan 5 pide sus respuestas: por defecto, nadie ha respondido.
+    'GET /plans/5/participants?response=going': noParticipants,
+    'GET /plans/5/participants?response=not_going': noParticipants,
     ...overrides,
   };
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
@@ -126,3 +129,6 @@ export const makePlan = (overrides: Partial<Plan> = {}): Plan => ({
 
 export const taskPage = (items: Task[], nextCursor: string | null = null) =>
   json(200, { items, nextCursor });
+
+const noParticipants = () =>
+  json(200, { items: [], nextCursor: null, counts: { going: 0, notGoing: 0 } });
