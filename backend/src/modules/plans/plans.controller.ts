@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import type { ListParticipantsQuery } from '../participation/participation.schemas.js';
+import type { ListMyPlansQuery } from './plans.schemas.js';
 import { plansService } from './plans.service.js';
 
 export const createPlan: RequestHandler = async (req, res) => {
@@ -9,7 +10,11 @@ export const createPlan: RequestHandler = async (req, res) => {
 
 // En las rutas con :planId, validatePlanId ya garantizó que es un entero positivo.
 export const getPlan: RequestHandler = async (req, res) => {
-  res.json(await plansService.getOwned(req.user!.id, Number(req.params.planId)));
+  res.json(await plansService.getVisible(req.user!.id, Number(req.params.planId)));
+};
+
+export const listMyPlans: RequestHandler = async (req, res) => {
+  res.json(await plansService.listMine(req.user!.id, req.query as unknown as ListMyPlansQuery));
 };
 
 export const updatePlan: RequestHandler = async (req, res) => {

@@ -8,11 +8,17 @@ import {
   cancelPlan,
   createPlan,
   getPlan,
+  listMyPlans,
   listParticipants,
   updatePlan,
 } from './plans.controller.js';
 import { shareLinksRoutes } from '../share-links/share-links.routes.js';
-import { createPlanSchema, planIdParamSchema, updatePlanSchema } from './plans.schemas.js';
+import {
+  createPlanSchema,
+  listMyPlansQuerySchema,
+  planIdParamSchema,
+  updatePlanSchema,
+} from './plans.schemas.js';
 
 /** Un id que no es un entero positivo no puede ser de nadie: 404 como uno inexistente, y antes de validar el body. */
 const validatePlanId: RequestHandler = (req, _res, next) => {
@@ -27,6 +33,7 @@ export const plansRoutes = Router();
 
 plansRoutes.use(requireAuth);
 plansRoutes.post('/', requireVerifiedEmail, validateBody(createPlanSchema), createPlan);
+plansRoutes.get('/', validateQuery(listMyPlansQuerySchema), listMyPlans);
 plansRoutes.get('/:planId', validatePlanId, getPlan);
 plansRoutes.patch('/:planId', validatePlanId, validateBody(updatePlanSchema), updatePlan);
 plansRoutes.post('/:planId/cancel', validatePlanId, cancelPlan);

@@ -10,6 +10,7 @@ import type { components as std19 } from './generated/std-19';
 import type { components as std20 } from './generated/std-20';
 import type { components as std21 } from './generated/std-21';
 import type { components as std22 } from './generated/std-22';
+import type { components as std23 } from './generated/std-23';
 
 export type User = components['schemas']['User'];
 export type AuthSession = components['schemas']['AuthSession'];
@@ -57,3 +58,7 @@ export type SharedPlan = std21['schemas']['SharedPlan'];
 export type MyRsvp = std22['schemas']['MyRsvp'];
 export type RsvpResponse = std22['schemas']['RsvpResponse'];
 export type ParticipantsPage = std22['schemas']['ParticipantsPage'];
+
+export type MyPlanItem = std23['schemas']['MyPlanItem'];
+export type MyPlansPage = std23['schemas']['MyPlansPage'];
+export type MyPlansRole = std23['schemas']['MyPlansRole'];

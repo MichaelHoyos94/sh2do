@@ -34,6 +34,33 @@ export const plansRepository = {
     return db.plan.findUnique({ where: { id } });
   },
 
+  /** Planes activos y futuros entre `ids`, por `(startsAtUtc, id)`; `after` excluido (keyset). */
+  listUpcoming: (opts: {
+    ids: number[];
+    createdBy?: number;
+    excludeCreatedBy?: number;
+    now: Date;
+    after?: { startsAtUtc: Date; id: number };
+    take: number;
+  }) =>
+    prisma.plan.findMany({
+      where: {
+        id: { in: opts.ids },
+        status: 'active',
+        startsAtUtc: { gt: opts.now },
+        ...(opts.createdBy && { createdByUserId: opts.createdBy }),
+        ...(opts.excludeCreatedBy && { createdByUserId: { not: opts.excludeCreatedBy } }),
+        ...(opts.after && {
+          OR: [
+            { startsAtUtc: { gt: opts.after.startsAtUtc } },
+            { startsAtUtc: opts.after.startsAtUtc, id: { gt: opts.after.id } },
+          ],
+        }),
+      },
+      orderBy: [{ startsAtUtc: 'asc' }, { id: 'asc' }],
+      take: opts.take,
+    }),
+
   update: (id: number, data: PlanData, now: Date) =>
     prisma.plan.update({ where: { id }, data: { ...data, updatedAt: now } }),
 

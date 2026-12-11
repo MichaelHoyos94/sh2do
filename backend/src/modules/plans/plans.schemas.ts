@@ -76,7 +76,42 @@ export function toSharedPlanDto(plan: Plan, now: Date, withDetails: boolean) {
   };
 }
 
-export function toPlanDto(plan: Plan, now: Date) {
+const cursorMessage = 'El cursor no es válido.';
+const limitMessage = 'El límite debe ser un entero entre 1 y 100.';
+
+export const listMyPlansQuerySchema = z.strictObject({
+  role: z
+    .enum(['all', 'created', 'attending'], { error: 'Elige «all», «created» o «attending».' })
+    .default('all'),
+  cursor: z
+    .string()
+    .regex(/^[1-9]\d{0,9}$/, cursorMessage)
+    .transform(Number)
+    .pipe(z.number().max(MAX_INT, cursorMessage))
+    .optional(),
+  limit: z
+    .string()
+    .regex(/^\d+$/, limitMessage)
+    .transform(Number)
+    .pipe(z.number().min(1, limitMessage).max(100, limitMessage))
+    .default(20),
+});
+export type ListMyPlansQuery = z.output<typeof listMyPlansQuerySchema>;
+
+export function toMyPlanItemDto(plan: Plan, isCreator: boolean) {
+  return {
+    id: plan.id,
+    title: plan.title,
+    startDate: dateColumnToString(plan.startLocalDate)!,
+    startTime: timeColumnToString(plan.startLocalTime)!,
+    timezone: plan.timezone,
+    startsAt: plan.startsAtUtc.toISOString(),
+    locationText: plan.locationText,
+    isCreator,
+  };
+}
+
+export function toPlanDto(plan: Plan, now: Date, isCreator: boolean) {
   return {
     id: plan.id,
     title: plan.title,
@@ -91,5 +126,6 @@ export function toPlanDto(plan: Plan, now: Date) {
     cancelledAt: plan.cancelledAt?.toISOString() ?? null,
     createdAt: plan.createdAt.toISOString(),
     updatedAt: plan.updatedAt.toISOString(),
+    isCreator,
   };
 }

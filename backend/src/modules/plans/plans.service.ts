@@ -15,7 +15,9 @@ import { usersService } from '../users/users.service.js';
 import { plansRepository } from './plans.repository.js';
 import {
   planState,
+  toMyPlanItemDto,
   toPlanDto,
+  type ListMyPlansQuery,
   toSharedPlanDto,
   type CreatePlanInput,
   type UpdatePlanInput,
@@ -85,11 +87,49 @@ export const plansService = {
       await participationService.addCreator(created.id, userId, now, tx);
       return created;
     });
-    return toPlanDto(plan, now);
+    return toPlanDto(plan, now, true);
   },
 
-  async getOwned(userId: number, planId: number) {
-    return toPlanDto(await requireOwned(userId, planId), clock.now());
+  /** Detalle para el creador o un asistente `going`, sin mirar el enlace (R-05). */
+  async getVisible(userId: number, planId: number) {
+    const plan = await plansRepository.findById(planId);
+    const isCreator = plan?.createdByUserId === userId;
+    if (!plan || !(isCreator || (await participationService.isGoing(planId, userId)))) {
+      throw notFound();
+    }
+    return toPlanDto(plan, clock.now(), isCreator);
+  },
+
+  /** Mis planes próximos (R-01–R-04): los ids `going` los da `participation`. */
+  async listMine(userId: number, query: ListMyPlansQuery) {
+    const ids = await participationService.goingPlanIds(userId);
+    let after: { startsAtUtc: Date; id: number } | undefined;
+    if (query.cursor !== undefined) {
+      const cursorPlan = ids.includes(query.cursor)
+        ? await plansRepository.findById(query.cursor)
+        : null;
+      if (!cursorPlan) {
+        throw new AppError('VALIDATION_ERROR', 'Revisa los campos marcados.', {
+          errors: [{ field: 'cursor', message: 'El cursor no es válido.' }],
+        });
+      }
+      after = { startsAtUtc: cursorPlan.startsAtUtc, id: cursorPlan.id };
+    }
+    // Se pide una fila de más para saber si hay otra página.
+    const rows = await plansRepository.listUpcoming({
+      ids,
+      createdBy: query.role === 'created' ? userId : undefined,
+      excludeCreatedBy: query.role === 'attending' ? userId : undefined,
+      now: clock.now(),
+      after,
+      take: query.limit + 1,
+    });
+    const hasMore = rows.length > query.limit;
+    const page = hasMore ? rows.slice(0, query.limit) : rows;
+    return {
+      items: page.map((p) => toMyPlanItemDto(p, p.createdByUserId === userId)),
+      nextCursor: hasMore ? String(page[page.length - 1]!.id) : null,
+    };
   },
 
   /**
@@ -127,7 +167,7 @@ export const plansService = {
       next.notes === plan.notes &&
       next.locationText === plan.locationText
     ) {
-      return toPlanDto(plan, now);
+      return toPlanDto(plan, now, true);
     }
 
     // Se conserva la zona del plan aunque el creador haya cambiado la de su perfil (R-04).
@@ -144,14 +184,14 @@ export const plansService = {
       },
       now,
     );
-    return toPlanDto(updated, now);
+    return toPlanDto(updated, now, true);
   },
 
   async cancel(userId: number, planId: number) {
     const plan = await requireOwned(userId, planId);
     const now = clock.now();
     plansService.assertOpen(plan, now);
-    return toPlanDto(await plansRepository.cancel(planId, now), now);
+    return toPlanDto(await plansRepository.cancel(planId, now), now, true);
   },
 
   /** Respuestas del plan, solo para el creador (RN-PLA-8). Nunca correos ni ids. */

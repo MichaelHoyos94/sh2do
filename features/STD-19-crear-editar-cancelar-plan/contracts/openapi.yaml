@@ -6,6 +6,10 @@ info:
     Planes compartidos: crear, consultar, editar y cancelar. Solo el creador accede en esta feature;
     un plan ajeno o inexistente responde `404`. Crear exige correo verificado.
 
+    **Desde STD-23**, `GET /plans/{planId}` también responde a los asistentes con `going` (en solo lectura y
+    aunque se revoque el enlace); ver `features/STD-23-mis-planes/contracts/openapi.yaml`. Editar y cancelar
+    siguen siendo solo del creador.
+
     La fecha y la hora del plan (`startDate`, `startTime`) son **locales en la zona del plan** (`timezone`,
     la del creador al crearlo). `startsAt` es el mismo instante en UTC; el cliente lo muestra en la zona de quien mira.
 
@@ -56,7 +60,7 @@ paths:
     get:
       tags: [plans]
       operationId: getPlan
-      summary: Consultar un plan propio
+      summary: Consultar un plan propio (desde STD-23, también uno al que voy)
       responses:
         '200':
           description: El plan.
@@ -218,7 +222,7 @@ components:
     Plan:
       type: object
       required:
-        [id, title, description, notes, locationText, startDate, startTime, timezone, startsAt, state, cancelledAt, createdAt, updatedAt]
+        [id, title, description, notes, locationText, startDate, startTime, timezone, startsAt, state, cancelledAt, createdAt, updatedAt, isCreator]
       properties:
         id: { type: integer }
         title: { type: string, maxLength: 200 }
@@ -239,6 +243,9 @@ components:
         cancelledAt: { type: [string, 'null'], format: date-time }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        isCreator:
+          type: boolean
+          description: "Añadido en STD-23. `true` si soy quien organiza el plan (siempre en crear, editar y cancelar); `false` si soy un asistente `going`."
 
     CreatePlanRequest:
       type: object

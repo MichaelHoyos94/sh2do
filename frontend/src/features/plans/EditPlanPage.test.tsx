@@ -120,3 +120,15 @@ describe('EditPlanPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Error interno.');
   });
 });
+
+describe('EditPlanPage de un asistente', () => {
+  it('CA-03: con isCreator false muestra "Este plan no existe"', async () => {
+    mockApi({
+      'POST /auth/refresh': verifiedSession,
+      'GET /plans/5': () => json(200, makePlan({ isCreator: false })),
+    });
+    renderApp('/plans/5/edit');
+
+    expect(await screen.findByRole('heading', { name: 'Este plan no existe' })).toBeInTheDocument();
+  });
+});

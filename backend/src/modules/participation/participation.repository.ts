@@ -33,6 +33,15 @@ export const participationRepository = {
       take: opts.take,
     }),
 
+  /** Ids de los planes donde el usuario tiene esa respuesta (`idx_participant_user_status`). */
+  listPlanIdsByUser: async (userId: number, rsvpStatus: RsvpResponse) =>
+    (
+      await prisma.planParticipant.findMany({
+        where: { userId, rsvpStatus },
+        select: { planId: true },
+      })
+    ).map((r) => r.planId),
+
   existsInPlan: async (id: number, planId: number) =>
     (await prisma.planParticipant.count({ where: { id, planId } })) > 0,
 

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
-import type { Plan, RsvpResponse } from '@/api/types';
+import type { MyPlansRole, Plan, RsvpResponse } from '@/api/types';
 import { useAuth } from '@/features/auth/AuthProvider';
 import {
   cancelPlan,
@@ -10,11 +10,13 @@ import {
   getMyRsvp,
   getShareLink,
   getSharedPlan,
+  listMyPlans,
   listParticipants,
   putMyRsvp,
   updatePlan,
 } from './plansApi';
 
+const LIST_KEY = ['plans', 'list'] as const;
 const planKey = (id: number | null) => ['plans', id] as const;
 
 /** Un id que no es un entero positivo se trata como inexistente, sin llamar a la API. */
@@ -33,7 +35,10 @@ function useSavePlan<V>(save: (variables: V) => Promise<Plan>, id?: number) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: save,
-    onSuccess: (plan) => queryClient.setQueryData(planKey(plan.id), plan),
+    onSuccess: (plan) => {
+      queryClient.setQueryData(planKey(plan.id), plan);
+      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    },
     onError: (error) => {
       if (id !== undefined && error instanceof ApiError && error.status === 409)
         void queryClient.invalidateQueries({ queryKey: planKey(id) });
@@ -93,7 +98,10 @@ export function useRespond(token: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (response: RsvpResponse) => putMyRsvp(token, response),
-    onSuccess: (rsvp) => queryClient.setQueryData(rsvpKey(token), rsvp),
+    onSuccess: (rsvp) => {
+      queryClient.setQueryData(rsvpKey(token), rsvp);
+      void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409)
         void queryClient.invalidateQueries({ queryKey: ['shared-plan', token] });
@@ -105,6 +113,14 @@ export const useParticipants = (planId: number, response: RsvpResponse) =>
   useInfiniteQuery({
     queryKey: ['plans', planId, 'participants', response],
     queryFn: ({ pageParam }) => listParticipants(planId, response, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+
+export const useMyPlans = (role: MyPlansRole) =>
+  useInfiniteQuery({
+    queryKey: [...LIST_KEY, role],
+    queryFn: ({ pageParam }) => listMyPlans(role, pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });
