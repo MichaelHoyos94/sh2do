@@ -1,0 +1,295 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-22 Confirmar o rechazar asistencia
+  version: 1.0.0
+  description: |
+    Un usuario con sesión y correo verificado responde `going` (voy) o `not_going` (no voy) a un plan
+    desde su enlace (`/p/{token}`), y puede cambiar la respuesta mientras el plan esté activo.
+    Cada usuario tiene una sola respuesta vigente por plan. El creador ya es `going` y no puede responder `not_going`.
+
+    El creador del plan consulta las respuestas. Nunca se exponen correos ni ids.
+
+    Un enlace revocado, inexistente o mal formado responde el mismo `404` que en STD-21.
+
+    **Errores**: `application/problem+json` (RFC 9457) con `code` estable; `title`, `detail` y `message` en español.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: rsvp
+  - name: plans
+
+security:
+  - bearerAuth: []
+
+paths:
+  /share-links/{token}/rsvp:
+    parameters:
+      - $ref: '#/components/parameters/ShareToken'
+    get:
+      tags: [rsvp]
+      operationId: getMyRsvp
+      summary: Mi respuesta en el plan del enlace
+      description: Exige sesión (no correo verificado). Funciona con el plan en cualquier estado. Límite de 30 peticiones por minuto y usuario.
+      responses:
+        '200':
+          description: Mi respuesta vigente, o `null` si no he respondido.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyRsvp' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    put:
+      tags: [rsvp]
+      operationId: putMyRsvp
+      summary: Responder o cambiar mi respuesta
+      description: |
+        Exige sesión y correo verificado. Crea o reemplaza la respuesta vigente; repetir la misma no cambia
+        `respondedAt`. El plan debe estar activo. El creador puede enviar `going` (sin efecto) pero no `not_going`.
+        Límite de 30 peticiones por minuto y usuario.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RsvpRequest' }
+      responses:
+        '200':
+          description: La respuesta vigente tras el cambio.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MyRsvp' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/EmailNotVerified' }
+        '404': { $ref: '#/components/responses/Unavailable' }
+        '409': { $ref: '#/components/responses/RsvpConflict' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /plans/{planId}/participants:
+    parameters:
+      - name: planId
+        in: path
+        required: true
+        description: Un id que no sea un entero positivo responde `404`.
+        schema: { type: integer, minimum: 1 }
+    get:
+      tags: [plans]
+      operationId: listParticipants
+      summary: Respuestas de un plan propio
+      description: |
+        Solo el creador; un plan ajeno o inexistente responde `404`. Funciona con el plan en cualquier estado.
+        Orden de llegada (primera respuesta primero). Paginación por cursor.
+      parameters:
+        - name: response
+          in: query
+          required: false
+          description: Filtra por respuesta. Sin él, devuelve todas.
+          schema: { $ref: '#/components/schemas/RsvpResponse' }
+        - name: cursor
+          in: query
+          required: false
+          description: Valor de `nextCursor` de la página anterior. Opaco para el cliente. Inválido → `422` en `cursor` ("El cursor no es válido.").
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          description: Entre 1 y 100; por defecto 50. Fuera de rango → `422` en `limit` ("El límite debe ser un entero entre 1 y 100.").
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Una página de respuestas y los totales del plan.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ParticipantsPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    ShareToken:
+      name: token
+      in: path
+      required: true
+      description: Token del enlace (43 caracteres base64url). Otro formato responde `404`.
+      schema: { type: string }
+  responses:
+    BadRequest:
+      description: JSON mal formado o cuerpo demasiado grande (`VALIDATION_ERROR`, sin lista de campos).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthenticated:
+      description: Sin sesión o con un access token inválido o vencido (`UNAUTHENTICATED`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    EmailNotVerified:
+      description: El usuario no ha verificado su correo (`EMAIL_NOT_VERIFIED`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/email-not-verified
+            title: Correo sin verificar
+            status: 403
+            detail: Verifica tu correo para continuar.
+            code: EMAIL_NOT_VERIFIED
+    Unavailable:
+      description: El enlace está revocado, no existe o tiene un formato inválido (`NOT_FOUND`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/not-found
+            title: No encontrado
+            status: 404
+            detail: Este enlace no está disponible.
+            code: NOT_FOUND
+    NotFound:
+      description: El plan no existe o es de otro usuario (`NOT_FOUND`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/not-found
+            title: No encontrado
+            status: 404
+            detail: Este plan no existe.
+            code: NOT_FOUND
+    RsvpConflict:
+      description: |
+        No se puede responder: el plan está cancelado (`PLAN_CANCELLED`) o ya pasó su hora (`PLAN_FINISHED`),
+        o el creador intenta responder `not_going` (`CREATOR_CANNOT_DECLINE`). El estado del plan se comprueba primero.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            cancelled:
+              value:
+                type: https://sh2do.app/problems/plan-cancelled
+                title: Plan cancelado
+                status: 409
+                detail: Este plan está cancelado y ya no se puede modificar.
+                code: PLAN_CANCELLED
+            finished:
+              value:
+                type: https://sh2do.app/problems/plan-finished
+                title: Plan finalizado
+                status: 409
+                detail: Este plan ya pasó y es de solo lectura.
+                code: PLAN_FINISHED
+            creator:
+              value:
+                type: https://sh2do.app/problems/creator-cannot-decline
+                title: No puedes declinar
+                status: 409
+                detail: 'Organizas este plan: no puedes responder que no vas. Si no vas a asistir, cancela el plan.'
+                code: CREATOR_CANNOT_DECLINE
+    ValidationError:
+      description: Datos inválidos (`VALIDATION_ERROR`), con un error por campo.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/validation-error
+            title: Datos inválidos
+            status: 422
+            detail: Revisa los campos marcados.
+            code: VALIDATION_ERROR
+            errors:
+              - field: response
+                message: Elige «Voy» o «No voy».
+    TooManyRequests:
+      description: Demasiadas peticiones del mismo usuario (`TOO_MANY_REQUESTS`).
+      headers:
+        Retry-After:
+          description: Segundos hasta poder reintentar.
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    RsvpResponse:
+      type: string
+      enum: [going, not_going]
+      description: '`going` = voy · `not_going` = no voy.'
+    RsvpRequest:
+      type: object
+      additionalProperties: false
+      required: [response]
+      properties:
+        response: { $ref: '#/components/schemas/RsvpResponse' }
+    MyRsvp:
+      type: object
+      additionalProperties: false
+      required: [response, respondedAt, isCreator]
+      properties:
+        response:
+          description: Mi respuesta vigente, o `null` si no he respondido.
+          oneOf:
+            - $ref: '#/components/schemas/RsvpResponse'
+            - type: 'null'
+        respondedAt: { type: ['string', 'null'], format: date-time, description: 'Instante UTC (`Z`) de la última respuesta.' }
+        isCreator: { type: boolean, description: 'Si soy quien organiza el plan (siempre `going`).' }
+    Participant:
+      type: object
+      additionalProperties: false
+      required: [displayName, response, respondedAt, isCreator]
+      properties:
+        displayName: { type: ['string', 'null'], description: 'Nombre visible; `null` si el usuario no tiene.' }
+        response: { $ref: '#/components/schemas/RsvpResponse' }
+        respondedAt: { type: string, format: date-time }
+        isCreator: { type: boolean }
+    ParticipantsPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, counts]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Participant' }
+        nextCursor: { type: ['string', 'null'], description: '`null` si no hay más páginas.' }
+        counts:
+          type: object
+          additionalProperties: false
+          required: [going, notGoing]
+          description: Totales del plan completo, sin importar el filtro ni la página.
+          properties:
+            going: { type: integer, minimum: 0 }
+            notGoing: { type: integer, minimum: 0 }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHENTICATED
+            - EMAIL_NOT_VERIFIED
+            - NOT_FOUND
+            - PLAN_CANCELLED
+            - PLAN_FINISHED
+            - CREATOR_CANNOT_DECLINE
+            - TOO_MANY_REQUESTS
+            - INTERNAL_ERROR
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }

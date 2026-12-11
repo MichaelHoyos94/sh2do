@@ -11,6 +11,7 @@ import { CancelPlanDialog } from './CancelPlanDialog';
 import { Detail, Empty } from './PlanDetail';
 import { formatPlanStart, STATE_LABELS, STATE_VARIANT } from './format';
 import { PlanNotFound } from './PlanNotFound';
+import { AttendeesSection } from './AttendeesSection';
 import { ShareLinkSection } from './ShareLinkSection';
 import { isPlanNotFound, parsePlanId, useCancelPlan, usePlan } from './usePlans';
 
@@ -88,6 +89,7 @@ export function PlanDetailPage() {
         </dl>
       </Card>
       <ShareLinkSection plan={plan} />
+      <AttendeesSection planId={plan.id} />
     </div>
   );
 }

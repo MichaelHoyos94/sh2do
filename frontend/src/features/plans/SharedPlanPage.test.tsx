@@ -77,6 +77,7 @@ describe('SharedPlanPage', () => {
     browserZone('Asia/Tokyo');
     const fetchMock = mockApi({
       'POST /auth/refresh': sessionIn('America/Bogota'),
+      [`GET /share-links/${TOKEN}/rsvp`]: () => json(200, { response: null, respondedAt: null, isCreator: false }),
       [ROUTE]: () =>
         json(200, makeShared({ details: { description: 'Traer postre', notes: null } })),
     });

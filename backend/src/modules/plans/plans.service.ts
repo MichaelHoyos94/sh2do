@@ -10,6 +10,7 @@ import {
   toUtcInstant,
 } from '../../shared/time.js';
 import { participationService } from '../participation/participation.service.js';
+import type { ListParticipantsQuery } from '../participation/participation.schemas.js';
 import { usersService } from '../users/users.service.js';
 import { plansRepository } from './plans.repository.js';
 import {
@@ -44,6 +45,11 @@ async function requireOwned(userId: number, planId: number, tx?: Db) {
 
 export const plansService = {
   requireOwned,
+
+  findById: (planId: number) => plansRepository.findById(planId),
+
+  /** Bloquea la fila (`FOR UPDATE`) para serializar respuestas y cancelación (STD-22 R-04). Entidad o `null`. */
+  lockById: (planId: number, tx: Db) => plansRepository.findByIdForUpdate(tx, planId),
 
   /** Un plan cancelado o pasado es de solo lectura; cancelado tiene prioridad (R-09). STD-22 lo reutiliza para las respuestas. */
   assertOpen(plan: Pick<Plan, 'status' | 'startsAtUtc'>, now: Date) {
@@ -146,5 +152,22 @@ export const plansService = {
     const now = clock.now();
     plansService.assertOpen(plan, now);
     return toPlanDto(await plansRepository.cancel(planId, now), now);
+  },
+
+  /** Respuestas del plan, solo para el creador (RN-PLA-8). Nunca correos ni ids. */
+  async listParticipants(userId: number, planId: number, query: ListParticipantsQuery) {
+    const plan = await requireOwned(userId, planId);
+    const { rows, nextCursor, counts } = await participationService.listPage(planId, query);
+    const names = await usersService.getDisplayNames(rows.map((r) => r.userId));
+    return {
+      items: rows.map((r) => ({
+        displayName: names.get(r.userId) ?? null,
+        response: r.rsvpStatus,
+        respondedAt: r.respondedAt.toISOString(),
+        isCreator: r.userId === plan.createdByUserId,
+      })),
+      nextCursor,
+      counts,
+    };
   },
 };

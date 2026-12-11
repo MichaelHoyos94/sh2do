@@ -1,6 +1,16 @@
 import { Router } from 'express';
+import { validateBody } from '../../shared/http/validate.js';
+import { requireAuth } from '../auth/require-auth.middleware.js';
+import { requireVerifiedEmail } from '../auth/require-verified-email.middleware.js';
+import { rsvpBodySchema } from '../participation/participation.schemas.js';
 import { optionalAuth } from '../auth/optional-auth.middleware.js';
-import { createShareLink, getSharedPlan, getShareLink } from './share-links.controller.js';
+import {
+  createShareLink,
+  getMyRsvp,
+  getSharedPlan,
+  getShareLink,
+  putMyRsvp,
+} from './share-links.controller.js';
 
 // Se monta en plans.routes bajo /:planId/share-link: hereda requireAuth y validatePlanId.
 export const shareLinksRoutes = Router({ mergeParams: true });
@@ -12,3 +22,11 @@ shareLinksRoutes.post('/', createShareLink);
 export const publicShareLinksRoutes = Router();
 
 publicShareLinksRoutes.get('/:token', optionalAuth, getSharedPlan);
+publicShareLinksRoutes.get('/:token/rsvp', requireAuth, getMyRsvp);
+publicShareLinksRoutes.put(
+  '/:token/rsvp',
+  requireAuth,
+  requireVerifiedEmail,
+  validateBody(rsvpBodySchema),
+  putMyRsvp,
+);

@@ -10,6 +10,9 @@ export const usersRepository = {
 
   findById: (id: number, db: Db = prisma) => db.user.findUnique({ where: { id } }),
 
+  findDisplayNames: (ids: number[]) =>
+    prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } }),
+
   /** `null` si el usuario no tiene fila de preferencias (los correos de recordatorio están activos). */
   findEmailRemindersEnabled: async (userId: number, db: Db = prisma) =>
     (await db.userPreference.findUnique({ where: { userId } }))?.emailRemindersEnabled ?? null,

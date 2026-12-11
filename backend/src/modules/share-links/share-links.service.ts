@@ -3,21 +3,52 @@ import { env } from '../../shared/config/env.js';
 import { runInTransaction } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/http/problem.js';
 import { generateToken, hashToken } from '../../shared/security/tokens.js';
+import type { RsvpResponse } from '../participation/participation.schemas.js';
+import { participationService } from '../participation/participation.service.js';
 import { plansService } from '../plans/plans.service.js';
 import { shareLinksRepository } from './share-links.repository.js';
 import { shareTokenSchema } from './share-links.schemas.js';
 
 const unavailable = () => new AppError('NOT_FOUND', 'Este enlace no está disponible.');
 
+/** Formato inválido, inexistente y revocado responden lo mismo (404). */
+async function resolvePlanId(token: string) {
+  if (!shareTokenSchema.safeParse(token).success) throw unavailable();
+  const link = await shareLinksRepository.findActiveByHash(hashToken(token));
+  if (!link) throw unavailable();
+  return link.planId;
+}
+
 export const shareLinksService = {
-  /** Formato inválido, inexistente y revocado responden lo mismo (404). Con `viewerId` (sesión) se añaden los detalles. */
+  /** Con `viewerId` (sesión) se añaden los detalles. */
   async getSharedPlan(token: string, viewerId?: number) {
-    if (!shareTokenSchema.safeParse(token).success) throw unavailable();
-    const link = await shareLinksRepository.findActiveByHash(hashToken(token));
-    if (!link) throw unavailable();
-    const plan = await plansService.getSharedView(link.planId, { withDetails: viewerId != null });
+    const plan = await plansService.getSharedView(await resolvePlanId(token), {
+      withDetails: viewerId != null,
+    });
     if (!plan) throw unavailable();
     return plan;
+  },
+
+  /** Mi respuesta en el plan del enlace, con el plan en cualquier estado. */
+  async getMyRsvp(token: string, userId: number) {
+    const plan = await plansService.findById(await resolvePlanId(token));
+    if (!plan) throw unavailable();
+    return participationService.getResponse(plan, userId);
+  },
+
+  /**
+   * El bloqueo de la fila del plan va primero en la transacción: una respuesta no se cuela mientras el creador
+   * cancela, y dos respuestas del mismo usuario no chocan en `uq_plan_user` (STD-22 R-04).
+   */
+  async respond(token: string, userId: number, response: RsvpResponse) {
+    const planId = await resolvePlanId(token);
+    return runInTransaction(async (tx) => {
+      const plan = await plansService.lockById(planId, tx);
+      if (!plan) throw unavailable();
+      const now = clock.now();
+      plansService.assertOpen(plan, now);
+      return participationService.respond(plan, userId, response, now, tx);
+    });
   },
 
   async getStatus(userId: number, planId: number) {

@@ -1,7 +1,10 @@
 import { request } from '@/api/client';
 import type {
   CreatePlanRequest,
+  MyRsvp,
   Plan,
+  ParticipantsPage,
+  RsvpResponse,
   ShareLinkCreated,
   ShareLinkStatus,
   SharedPlan,
@@ -23,3 +26,20 @@ export const createShareLink = (id: number) =>
 /** Sesión opcional: el Bearer solo se envía si hay sesión, así un anónimo nunca recibe un 401. */
 export const getSharedPlan = (token: string, authenticated: boolean) =>
   request<SharedPlan>('GET', `/share-links/${encodeURIComponent(token)}`, { auth: authenticated });
+
+const rsvpPath = (token: string) => `/share-links/${encodeURIComponent(token)}/rsvp`;
+export const getMyRsvp = (token: string) => request<MyRsvp>('GET', rsvpPath(token), { auth: true });
+export const putMyRsvp = (token: string, response: RsvpResponse) =>
+  request<MyRsvp>('PUT', rsvpPath(token), { auth: true, body: { response } });
+
+export function listParticipants(
+  planId: number,
+  response: RsvpResponse,
+  cursor?: string | null,
+) {
+  const query = new URLSearchParams({ response });
+  if (cursor) query.set('cursor', cursor);
+  return request<ParticipantsPage>('GET', `/plans/${planId}/participants?${query}`, {
+    auth: true,
+  });
+}

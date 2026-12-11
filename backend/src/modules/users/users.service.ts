@@ -30,6 +30,12 @@ export const usersService = {
     return user?.timezone ?? null;
   },
 
+  /** Nombres visibles por id, sin ningún otro dato del usuario. */
+  async getDisplayNames(userIds: number[]) {
+    const users = await usersRepository.findDisplayNames(userIds);
+    return new Map(users.map((u) => [u.id, u.displayName]));
+  },
+
   /** Lo que necesita un aviso de recordatorio: sin el hash. Sin fila de preferencias, los correos están activos (R-02). */
   async getReminderRecipient(userId: number, db?: Db) {
     const user = await usersRepository.findById(userId, db);
