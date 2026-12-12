@@ -1,6 +1,6 @@
 import { clock } from '../../shared/clock.js';
 import { env } from '../../shared/config/env.js';
-import { runInTransaction } from '../../shared/db/prisma.js';
+import { runInTransaction, type Db } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/http/problem.js';
 import { generateToken, hashToken } from '../../shared/security/tokens.js';
 import type { RsvpResponse } from '../participation/participation.schemas.js';
@@ -17,6 +17,13 @@ async function resolvePlanId(token: string) {
   const link = await shareLinksRepository.findActiveByHash(hashToken(token));
   if (!link) throw unavailable();
   return link.planId;
+}
+
+/** Guarda solo el hash; la URL con el token en claro se entrega una vez. */
+async function issueLink(tx: Db, planId: number, now: Date) {
+  const token = generateToken();
+  const link = await shareLinksRepository.create(tx, { planId, tokenHash: hashToken(token), now });
+  return { url: `${env.APP_URL}/p/${token}`, createdAt: link.createdAt.toISOString() };
 }
 
 export const shareLinksService = {
@@ -71,13 +78,27 @@ export const shareLinksService = {
       if (await shareLinksRepository.findActive(planId, tx)) {
         throw new AppError('SHARE_LINK_EXISTS', 'Este plan ya tiene un enlace para compartir.');
       }
-      const token = generateToken();
-      const link = await shareLinksRepository.create(tx, {
-        planId,
-        tokenHash: hashToken(token),
-        now,
-      });
-      return { url: `${env.APP_URL}/p/${token}`, createdAt: link.createdAt.toISOString() };
+      return issueLink(tx, planId, now);
+    });
+  },
+
+  /** Cualquier estado del plan; idempotente (sin enlace vigente no hace nada). Mismo bloqueo que `create`. */
+  async revoke(userId: number, planId: number) {
+    const now = clock.now();
+    await runInTransaction(async (tx) => {
+      await plansService.requireOwned(userId, planId, tx);
+      await shareLinksRepository.revokeActive(tx, planId, now);
+    });
+  },
+
+  /** El 409 de `assertOpen` llega antes de revocar: un plan cerrado conserva su enlace vigente. */
+  async regenerate(userId: number, planId: number) {
+    const now = clock.now();
+    return runInTransaction(async (tx) => {
+      const plan = await plansService.requireOwned(userId, planId, tx);
+      plansService.assertOpen(plan, now);
+      await shareLinksRepository.revokeActive(tx, planId, now);
+      return issueLink(tx, planId, now);
     });
   },
 };
