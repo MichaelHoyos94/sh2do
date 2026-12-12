@@ -24,6 +24,8 @@ export function mockApi(overrides: Record<string, Handler>) {
     // El detalle del plan 5 pide sus respuestas: por defecto, nadie ha respondido.
     'GET /plans/5/participants?response=going': noParticipants,
     'GET /plans/5/participants?response=not_going': noParticipants,
+    // El detalle del plan 5 pide mis recordatorios: por defecto, ninguno.
+    'GET /plans/5/reminders': () => json(200, { items: [] }),
     // Mis planes: por defecto, vacío.
     'GET /plans?role=all': () => json(200, { items: [], nextCursor: null }),
     ...overrides,

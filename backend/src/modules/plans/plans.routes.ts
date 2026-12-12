@@ -7,11 +7,14 @@ import { listParticipantsQuerySchema } from '../participation/participation.sche
 import {
   cancelPlan,
   createPlan,
+  getMyReminders,
   getPlan,
   listMyPlans,
   listParticipants,
+  setMyReminders,
   updatePlan,
 } from './plans.controller.js';
+import { remindersBodySchema } from '../reminders/reminders.schemas.js';
 import { shareLinksRoutes } from '../share-links/share-links.routes.js';
 import {
   createPlanSchema,
@@ -42,5 +45,12 @@ plansRoutes.get(
   validatePlanId,
   validateQuery(listParticipantsQuerySchema),
   listParticipants,
+);
+plansRoutes.get('/:planId/reminders', validatePlanId, getMyReminders);
+plansRoutes.put(
+  '/:planId/reminders',
+  validatePlanId,
+  validateBody(remindersBodySchema('plan')),
+  setMyReminders,
 );
 plansRoutes.use('/:planId/share-link', validatePlanId, shareLinksRoutes);

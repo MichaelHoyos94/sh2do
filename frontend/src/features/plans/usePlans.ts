@@ -39,6 +39,7 @@ function useSavePlan<V>(save: (variables: V) => Promise<Plan>, id?: number) {
     mutationFn: save,
     onSuccess: (plan) => {
       queryClient.setQueryData(planKey(plan.id), plan);
+      void queryClient.invalidateQueries({ queryKey: ['plans', plan.id, 'reminders'] });
       void queryClient.invalidateQueries({ queryKey: LIST_KEY });
     },
     onError: (error) => {

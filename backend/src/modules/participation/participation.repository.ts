@@ -10,6 +10,16 @@ export const participationRepository = {
   findByPlanAndUser: (planId: number, userId: number, db: Db = prisma) =>
     db.planParticipant.findUnique({ where: { planId_userId: { planId, userId } } }),
 
+  findById: (id: number, db: Db = prisma) => db.planParticipant.findUnique({ where: { id } }),
+
+  listGoingIds: async (planId: number, db: Db = prisma) =>
+    (
+      await db.planParticipant.findMany({
+        where: { planId, rsvpStatus: 'going' },
+        select: { id: true },
+      })
+    ).map((r) => r.id),
+
   /** Una respuesta vigente por usuario y plan: la clave única `uq_plan_user` la garantiza. */
   upsert: (
     data: { planId: number; userId: number; rsvpStatus: RsvpResponse; respondedAt: Date },

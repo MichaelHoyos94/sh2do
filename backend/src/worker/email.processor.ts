@@ -43,7 +43,10 @@ function buildMail(
       return reminderTemplate({
         displayName,
         ...reminder!, // processEmailJob no llega aquí sin los datos
-        url: `${env.APP_URL}/tasks/${reminder!.taskId}`,
+        url:
+          reminder!.target === 'plan'
+            ? `${env.APP_URL}/plans/${reminder!.planId}`
+            : `${env.APP_URL}/tasks/${reminder!.taskId}`,
       });
     default:
       throw new Error(`Unsupported email kind: ${kind}`);

@@ -22,6 +22,17 @@ export const participationService = {
     return row?.rsvpStatus === 'going';
   },
 
+  /** La participación `going` del usuario en el plan, o `null` (sin ella no hay recordatorios, STD-25 R-01). */
+  async findGoing(planId: number, userId: number, db?: Db) {
+    const row = await participationRepository.findByPlanAndUser(planId, userId, db);
+    return row?.rsvpStatus === 'going' ? row : null;
+  },
+
+  goingParticipantIds: (planId: number, db?: Db) =>
+    participationRepository.listGoingIds(planId, db),
+
+  findById: (id: number, db?: Db) => participationRepository.findById(id, db),
+
   async getResponse(plan: { id: number; createdByUserId: number }, userId: number) {
     const row = await participationRepository.findByPlanAndUser(plan.id, userId);
     return toMyRsvp(row, plan.createdByUserId === userId);
@@ -46,12 +57,22 @@ export const participationService = {
       );
     }
     const current = await participationRepository.findByPlanAndUser(plan.id, userId, tx);
-    if (current?.rsvpStatus === response) return toMyRsvp(current, isCreator);
+    if (current?.rsvpStatus === response) {
+      return {
+        rsvp: toMyRsvp(current, isCreator),
+        participantId: current.id,
+        becameNotGoing: false,
+      };
+    }
     const row = await participationRepository.upsert(
       { planId: plan.id, userId, rsvpStatus: response, respondedAt: now },
       tx,
     );
-    return toMyRsvp(row, isCreator);
+    return {
+      rsvp: toMyRsvp(row, isCreator),
+      participantId: row.id,
+      becameNotGoing: response === 'not_going',
+    };
   },
 
   /** Una página por orden de llegada y los totales del plan completo. Sin nombres: los pone `plans`. */

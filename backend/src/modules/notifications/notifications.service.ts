@@ -1,11 +1,13 @@
 import { Prisma } from '../../generated/prisma/client.js';
 import { clock } from '../../shared/clock.js';
-import { runInTransaction } from '../../shared/db/prisma.js';
+import { runInTransaction, type Db } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/http/problem.js';
 import { logger } from '../../shared/logger.js';
 import { emailDeliveriesRepository as deliveries } from '../../shared/mail/email-deliveries.repository.js';
 import { enqueueSendEmail, type SendEmailJob } from '../../shared/queue/queues.js';
 import { formatLocalDateTime } from '../../shared/time.js';
+import { participationService } from '../participation/participation.service.js';
+import { plansService } from '../plans/plans.service.js';
 import { remindersService } from '../reminders/reminders.service.js';
 import { tasksService } from '../tasks/tasks.service.js';
 import { usersService } from '../users/users.service.js';
@@ -16,15 +18,65 @@ const BATCH_SIZE = 100;
 
 type DueReminder = Awaited<ReturnType<typeof remindersService.findDue>>[number];
 
-/** Datos del recordatorio que viajan en `notifications.metadata` (fechas en ISO). */
-interface ReminderMetadata {
-  taskId: number;
-  minutesBefore: number;
-  scheduledAtUtc: string;
-  fireAtUtc: string;
-}
+/** Lo que viaja en `notifications.metadata` (fechas en ISO). */
+type ReminderMetadata = { minutesBefore: number; fireAtUtc: string } & (
+  { taskId: number; scheduledAtUtc: string } | { planId: number; startsAtUtc: string }
+);
+
+/** A quién y qué avisa un recordatorio vigente: un pendiente o un plan. */
+type ReminderTarget = {
+  userId: number;
+  title: string;
+  startsAtUtc: Date;
+  verb: string;
+  /** FK de la notificación y datos que viajan en `metadata` (la clave de la fecha difiere por destino). */
+  fk: { taskOccurrenceId: number } | { planId: number };
+  ids: { taskId: number } | { planId: number };
+  startsKey: 'scheduledAtUtc' | 'startsAtUtc';
+};
 
 type Outcome = { kind: 'skipped' } | { kind: 'cancelled' } | { kind: 'sent'; email?: SendEmailJob };
+
+/** Revalida el aviso con lo releído en la transacción (R-05, STD-25 R-12): el destino, o el motivo para cancelarlo. */
+async function loadTarget(
+  tx: Db,
+  row: NonNullable<Awaited<ReturnType<typeof remindersService.claim>>>,
+  now: Date,
+): Promise<{ target: ReminderTarget } | { reason: string }> {
+  if (row.planParticipantId !== null) {
+    // Las FK con CASCADE garantizan que la participación y su plan existen mientras exista el aviso.
+    const participant = (await participationService.findById(row.planParticipantId, tx))!;
+    const plan = (await plansService.getReminderTarget(participant.planId, tx))!;
+    const reason = remindersService.planStaleReason(row, plan, participant, now);
+    if (reason) return { reason };
+    return {
+      target: {
+        userId: participant.userId,
+        title: plan.title,
+        startsAtUtc: plan.startsAtUtc,
+        verb: 'Empieza',
+        fk: { planId: plan.planId },
+        ids: { planId: plan.planId },
+        startsKey: 'startsAtUtc',
+      },
+    };
+  }
+  const occurrence = await tasksService.getReminderTarget(row.taskOccurrenceId!, tx);
+  if (!occurrence) return { reason: 'task occurrence missing' };
+  const reason = remindersService.staleReason(row, occurrence, now);
+  if (reason) return { reason };
+  return {
+    target: {
+      userId: occurrence.userId,
+      title: occurrence.title,
+      startsAtUtc: occurrence.scheduledAtUtc!, // staleReason ya descartó el caso sin instante
+      verb: 'Programado para',
+      fk: { taskOccurrenceId: row.taskOccurrenceId! },
+      ids: { taskId: occurrence.taskId },
+      startsKey: 'scheduledAtUtc',
+    },
+  };
+}
 
 /** Un recordatorio = una transacción (R-04). El correo se encola fuera, tras el commit. */
 async function deliverReminder(due: DueReminder): Promise<Outcome> {
@@ -35,24 +87,21 @@ async function deliverReminder(due: DueReminder): Promise<Outcome> {
     if (!row) return { kind: 'skipped' };
 
     const now = clock.now();
-    const target = await tasksService.getReminderTarget(row.taskOccurrenceId!, tx);
-    const reason = target
-      ? remindersService.staleReason(row, target, now)
-      : 'task occurrence missing';
-    if (!target || reason) {
+    const loaded = await loadTarget(tx, row, now);
+    if ('reason' in loaded) {
       await remindersService.cancel(tx, row.id);
-      logger.info({ reminderId: row.id, reason }, 'Reminder cancelled');
+      logger.info({ reminderId: row.id, reason: loaded.reason }, 'Reminder cancelled');
       return { kind: 'cancelled' };
     }
+    const { target } = loaded;
 
-    // La FK de la tarea a `users` garantiza que el usuario existe.
+    // La FK del destino a `users` garantiza que el usuario existe.
     const recipient = (await usersService.getReminderRecipient(target.userId, tx))!;
-    const scheduledAt = target.scheduledAtUtc!; // staleReason ya descartó el caso sin instante
-    const { date, time } = formatLocalDateTime(scheduledAt, recipient.timezone);
-    const metadata: ReminderMetadata = {
-      taskId: target.taskId,
+    const { date, time } = formatLocalDateTime(target.startsAtUtc, recipient.timezone);
+    const metadata = {
+      ...target.ids,
       minutesBefore: row.reminderSetting.minutesBefore,
-      scheduledAtUtc: scheduledAt.toISOString(),
+      [target.startsKey]: target.startsAtUtc.toISOString(),
       fireAtUtc: row.fireAtUtc.toISOString(),
     };
 
@@ -60,12 +109,12 @@ async function deliverReminder(due: DueReminder): Promise<Outcome> {
     try {
       notification = await notificationsRepository.create(tx, {
         userId: target.userId,
-        taskOccurrenceId: row.taskOccurrenceId,
+        ...target.fk,
         scheduledReminderId: row.id,
         kind: 'reminder',
         title: target.title,
-        body: `Programado para el ${date} a las ${time}.`,
-        metadata: { ...metadata },
+        body: `${target.verb} el ${date} a las ${time}.`,
+        metadata,
         eventKey: row.dedupeKey,
       });
     } catch (err) {
@@ -140,12 +189,15 @@ export const notificationsService = {
     if (!notification) return null;
     const meta = notification.metadata as unknown as ReminderMetadata;
     const recipient = (await usersService.getReminderRecipient(notification.userId))!; // FK con CASCADE
-    return {
-      taskId: meta.taskId,
+    const startsAt = 'planId' in meta ? meta.startsAtUtc : meta.scheduledAtUtc;
+    const common = {
       title: notification.title,
       fireAtUtc: new Date(meta.fireAtUtc),
-      ...formatLocalDateTime(new Date(meta.scheduledAtUtc), recipient.timezone),
+      ...formatLocalDateTime(new Date(startsAt), recipient.timezone),
     };
+    return 'planId' in meta
+      ? { target: 'plan' as const, planId: meta.planId, ...common }
+      : { target: 'task' as const, taskId: meta.taskId, ...common };
   },
 
   async list(userId: number, query: ListNotificationsQuery) {

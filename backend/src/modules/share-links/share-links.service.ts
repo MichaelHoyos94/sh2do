@@ -6,6 +6,7 @@ import { generateToken, hashToken } from '../../shared/security/tokens.js';
 import type { RsvpResponse } from '../participation/participation.schemas.js';
 import { participationService } from '../participation/participation.service.js';
 import { plansService } from '../plans/plans.service.js';
+import { remindersService } from '../reminders/reminders.service.js';
 import { shareLinksRepository } from './share-links.repository.js';
 import { shareTokenSchema } from './share-links.schemas.js';
 
@@ -54,7 +55,10 @@ export const shareLinksService = {
       if (!plan) throw unavailable();
       const now = clock.now();
       plansService.assertOpen(plan, now);
-      return participationService.respond(plan, userId, response, now, tx);
+      const result = await participationService.respond(plan, userId, response, now, tx);
+      if (result.becameNotGoing)
+        await remindersService.removeForParticipant(tx, result.participantId);
+      return result.rsvp;
     });
   },
 

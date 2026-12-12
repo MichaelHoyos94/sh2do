@@ -11,6 +11,8 @@ import {
 } from '../../shared/time.js';
 import { participationService } from '../participation/participation.service.js';
 import type { ListParticipantsQuery } from '../participation/participation.schemas.js';
+import type { SetRemindersInput } from '../reminders/reminders.schemas.js';
+import { remindersService } from '../reminders/reminders.service.js';
 import { usersService } from '../users/users.service.js';
 import { plansRepository } from './plans.repository.js';
 import {
@@ -142,57 +144,60 @@ export const plansService = {
     return toSharedPlanDto(plan, clock.now(), withDetails);
   },
 
-  async update(userId: number, planId: number, input: UpdatePlanInput) {
-    const plan = await requireOwned(userId, planId);
-    const now = clock.now();
-    plansService.assertOpen(plan, now);
-
-    const currentDate = dateColumnToString(plan.startLocalDate)!;
-    const currentTime = timeColumnToString(plan.startLocalTime)!;
-    const startDate = input.startDate ?? currentDate;
-    const startTime = input.startTime ?? currentTime;
-    const next = {
-      title: input.title ?? plan.title,
-      description: input.description !== undefined ? input.description : plan.description,
-      notes: input.notes !== undefined ? input.notes : plan.notes,
-      locationText: input.locationText !== undefined ? input.locationText : plan.locationText,
+  /** Lo que necesita el despachador de recordatorios (STD-25 R-12), o `null` si el plan no existe. */
+  async getReminderTarget(planId: number, db: Db) {
+    const plan = await plansRepository.findById(planId, db);
+    if (!plan) return null;
+    return {
+      planId: plan.id,
+      title: plan.title,
+      status: plan.status,
+      startsAtUtc: plan.startsAtUtc,
+      timezone: plan.timezone,
     };
-    const scheduleChanged = startDate !== currentDate || startTime !== currentTime;
-
-    // Sin cambios reales (p. ej. body vacío): no se escribe nada ni se toca updated_at (R-11).
-    if (
-      !scheduleChanged &&
-      next.title === plan.title &&
-      next.description === plan.description &&
-      next.notes === plan.notes &&
-      next.locationText === plan.locationText
-    ) {
-      return toPlanDto(plan, now, true);
-    }
-
-    // Se conserva la zona del plan aunque el creador haya cambiado la de su perfil (R-04).
-    const startsAtUtc = scheduleChanged
-      ? futureStart(startDate, startTime, plan.timezone, now)
-      : plan.startsAtUtc;
-    const updated = await plansRepository.update(
-      planId,
-      {
-        ...next,
-        startLocalDate: stringToDateColumn(startDate)!,
-        startLocalTime: stringToTimeColumn(startTime)!,
-        startsAtUtc,
-      },
-      now,
-    );
-    return toPlanDto(updated, now, true);
   },
 
-  async cancel(userId: number, planId: number) {
-    const plan = await requireOwned(userId, planId);
-    const now = clock.now();
-    plansService.assertOpen(plan, now);
-    return toPlanDto(await plansRepository.cancel(planId, now), now, true);
+  /** Mis recordatorios: exige una participación `going`; funciona con el plan en cualquier estado (R-01, R-06). */
+  async getMyReminders(userId: number, planId: number) {
+    const plan = await plansRepository.findById(planId);
+    const going = plan && (await participationService.findGoing(planId, userId));
+    if (!plan || !going) throw notFound();
+    return remindersService.listForParticipant(going.id, plan);
   },
+
+  /** El bloqueo de la fila del plan va primero (R-07): serializa con responder, editar y cancelar. */
+  async setMyReminders(userId: number, planId: number, input: SetRemindersInput) {
+    return runInTransaction(async (tx) => {
+      const plan = await plansService.lockById(planId, tx);
+      const going = plan && (await participationService.findGoing(planId, userId, tx));
+      if (!plan || !going) throw notFound();
+      plansService.assertOpen(plan, clock.now());
+      await remindersService.replaceForParticipant(
+        tx,
+        userId,
+        going.id,
+        plan,
+        input.reminders.map((r) => r.minutesBefore),
+      );
+      return remindersService.listForParticipant(going.id, plan, tx);
+    });
+  },
+
+  update: (userId: number, planId: number, input: UpdatePlanInput) =>
+    runInTransaction((tx) => updatePlan(tx, userId, planId, input)),
+
+  cancel: (userId: number, planId: number) =>
+    runInTransaction(async (tx) => {
+      const plan = await requireOwned(userId, planId, tx);
+      const now = clock.now();
+      plansService.assertOpen(plan, now);
+      const cancelled = await plansRepository.cancel(tx, planId, now);
+      await remindersService.clearForParticipants(
+        tx,
+        await participationService.goingParticipantIds(planId, tx),
+      );
+      return toPlanDto(cancelled, now, true);
+    }),
 
   /** Respuestas del plan, solo para el creador (RN-PLA-8). Nunca correos ni ids. */
   async listParticipants(userId: number, planId: number, query: ListParticipantsQuery) {
@@ -211,3 +216,57 @@ export const plansService = {
     };
   },
 };
+
+/** Editar con la fila bloqueada; si cambia la fecha u hora, reprograma los avisos de todos los `going` (R-08). */
+async function updatePlan(tx: Db, userId: number, planId: number, input: UpdatePlanInput) {
+  const plan = await requireOwned(userId, planId, tx);
+  const now = clock.now();
+  plansService.assertOpen(plan, now);
+
+  const currentDate = dateColumnToString(plan.startLocalDate)!;
+  const currentTime = timeColumnToString(plan.startLocalTime)!;
+  const startDate = input.startDate ?? currentDate;
+  const startTime = input.startTime ?? currentTime;
+  const next = {
+    title: input.title ?? plan.title,
+    description: input.description !== undefined ? input.description : plan.description,
+    notes: input.notes !== undefined ? input.notes : plan.notes,
+    locationText: input.locationText !== undefined ? input.locationText : plan.locationText,
+  };
+  const scheduleChanged = startDate !== currentDate || startTime !== currentTime;
+
+  // Sin cambios reales (p. ej. body vacío): no se escribe nada ni se toca updated_at (R-11).
+  if (
+    !scheduleChanged &&
+    next.title === plan.title &&
+    next.description === plan.description &&
+    next.notes === plan.notes &&
+    next.locationText === plan.locationText
+  ) {
+    return toPlanDto(plan, now, true);
+  }
+
+  // Se conserva la zona del plan aunque el creador haya cambiado la de su perfil (R-04).
+  const startsAtUtc = scheduleChanged
+    ? futureStart(startDate, startTime, plan.timezone, now)
+    : plan.startsAtUtc;
+  const updated = await plansRepository.update(
+    tx,
+    planId,
+    {
+      ...next,
+      startLocalDate: stringToDateColumn(startDate)!,
+      startLocalTime: stringToTimeColumn(startTime)!,
+      startsAtUtc,
+    },
+    now,
+  );
+  if (scheduleChanged) {
+    await remindersService.syncParticipants(
+      tx,
+      await participationService.goingParticipantIds(planId, tx),
+      updated,
+    );
+  }
+  return toPlanDto(updated, now, true);
+}

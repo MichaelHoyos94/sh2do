@@ -238,7 +238,6 @@ model ReminderSetting {
   userId            Int      @map("user_id")
   taskId            Int?     @map("task_id")
   taskOccurrenceId  Int?     @map("task_occurrence_id")
-  // Sin relación hasta que STD-25 programe recordatorios de plan (plan_participants ya existe), como recurrence_rule_id.
   planParticipantId Int?     @map("plan_participant_id")
   slot              Int      @db.TinyInt
   minutesBefore     Int      @map("minutes_before")
@@ -249,9 +248,11 @@ model ReminderSetting {
   user               User                @relation(fields: [userId], references: [id])
   task               Task?               @relation(fields: [taskId], references: [id], onDelete: Cascade)
   taskOccurrence     TaskOccurrence?     @relation(fields: [taskOccurrenceId], references: [id], onDelete: Cascade)
+  planParticipant    PlanParticipant?    @relation(fields: [planParticipantId], references: [id], onDelete: Cascade)
   scheduledReminders ScheduledReminder[]
 
   @@unique([taskId, slot], map: "uq_reminder_settings_task_slot")
+  @@unique([planParticipantId, slot], map: "uq_reminder_settings_participant_slot")
   @@index([userId], map: "idx_reminder_settings_user")
   @@index([taskId], map: "idx_reminder_settings_task")
   @@index([taskOccurrenceId], map: "idx_reminder_settings_occ")
@@ -263,7 +264,6 @@ model ScheduledReminder {
   id                Int                     @id @default(autoincrement())
   reminderSettingId Int                     @map("reminder_setting_id")
   taskOccurrenceId  Int?                    @map("task_occurrence_id")
-  // Sin relación hasta que STD-25 programe recordatorios de plan (plan_participants ya existe).
   planParticipantId Int?                    @map("plan_participant_id")
   fireAtUtc         DateTime                @map("fire_at_utc")
   status            ScheduledReminderStatus @default(pending)
@@ -276,6 +276,7 @@ model ScheduledReminder {
 
   reminderSetting ReminderSetting @relation(fields: [reminderSettingId], references: [id])
   taskOccurrence  TaskOccurrence? @relation(fields: [taskOccurrenceId], references: [id], onDelete: Cascade)
+  planParticipant PlanParticipant? @relation(fields: [planParticipantId], references: [id], onDelete: Cascade)
   notifications   Notification[]
 
   @@index([status, fireAtUtc], map: "idx_scheduled_status_time")
@@ -287,7 +288,8 @@ model ScheduledReminder {
 model Notification {
   id                  Int              @id @default(autoincrement())
   userId              Int              @map("user_id")
-  // Sin relación hasta que STD-26 escriba avisos de plan (plans ya existe; plan_change_events llega con STD-26).
+  // STD-25 ya lo escribe (recordatorios de plan); la FK del modelo (SET NULL) llega con STD-26 junto con
+  // plan_change_event_id. Hoy los planes no se eliminan, así que no puede quedar colgando.
   planId              Int?             @map("plan_id")
   taskOccurrenceId    Int?             @map("task_occurrence_id")
   scheduledReminderId Int?             @map("scheduled_reminder_id")
@@ -356,8 +358,10 @@ model PlanParticipant {
   respondedAt DateTime   @map("responded_at")
   createdAt   DateTime   @default(now()) @map("created_at")
 
-  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id])
+  plan               Plan                @relation(fields: [planId], references: [id], onDelete: Cascade)
+  user               User                @relation(fields: [userId], references: [id])
+  reminderSettings   ReminderSetting[]
+  scheduledReminders ScheduledReminder[]
 
   @@unique([planId, userId], map: "uq_plan_user")
   @@index([userId, rsvpStatus], map: "idx_participant_user_status")

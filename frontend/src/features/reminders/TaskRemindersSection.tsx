@@ -2,9 +2,7 @@ import { Link } from 'react-router';
 import { describeError } from '@/api/client';
 import type { Task } from '@/api/types';
 import { Alert } from '@/components/ui/alert';
-import { useAuth } from '@/features/auth/AuthProvider';
-import { formatInstant } from '@/features/tasks/format';
-import { formatAnticipation } from './anticipation';
+import { ReminderList } from './ReminderList';
 import { useTaskReminders } from './useReminders';
 
 export type ReminderTask = Pick<Task, 'id' | 'status' | 'scheduledDate' | 'scheduledTime'>;
@@ -42,7 +40,6 @@ export function TaskRemindersSection({ task }: { task: ReminderTask }) {
 
 function ScheduledReminders({ task }: { task: ReminderTask }) {
   const query = useTaskReminders(task.id);
-  const timezone = useAuth().user?.timezone;
 
   return (
     <>
@@ -61,19 +58,7 @@ function ScheduledReminders({ task }: { task: ReminderTask }) {
           Cargando recordatorios…
         </p>
       )}
-      {query.data &&
-        (query.data.items.length === 0 ? (
-          <p className="text-muted-foreground">Sin recordatorios</p>
-        ) : (
-          <ul aria-labelledby="reminders-heading" className="space-y-1">
-            {query.data.items.map(({ minutesBefore, remindAt }) => (
-              <li key={minutesBefore}>
-                {formatAnticipation(minutesBefore)} ·{' '}
-                {new Date(remindAt) <= new Date() ? 'Ya pasó' : formatInstant(remindAt, timezone)}
-              </li>
-            ))}
-          </ul>
-        ))}
+      {query.data && <ReminderList items={query.data.items} labelledBy="reminders-heading" />}
       <Link to={`/tasks/${task.id}/reminders`} className={linkClass}>
         Configurar recordatorios
       </Link>

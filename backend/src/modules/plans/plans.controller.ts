@@ -31,6 +31,14 @@ export const listParticipants: RequestHandler = async (req, res) => {
   );
 };
 
+export const getMyReminders: RequestHandler = async (req, res) => {
+  res.json(await plansService.getMyReminders(req.user!.id, Number(req.params.planId)));
+};
+
+export const setMyReminders: RequestHandler = async (req, res) => {
+  res.json(await plansService.setMyReminders(req.user!.id, Number(req.params.planId), req.body));
+};
+
 export const cancelPlan: RequestHandler = async (req, res) => {
   res.json(await plansService.cancel(req.user!.id, Number(req.params.planId)));
 };

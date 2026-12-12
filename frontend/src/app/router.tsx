@@ -9,6 +9,7 @@ import { EditPlanPage } from '@/features/plans/EditPlanPage';
 import { NewPlanPage } from '@/features/plans/NewPlanPage';
 import { PlansPage } from '@/features/plans/PlansPage';
 import { PlanDetailPage } from '@/features/plans/PlanDetailPage';
+import { PlanRemindersPage } from '@/features/plans/PlanRemindersPage';
 import { SharedPlanPage } from '@/features/plans/SharedPlanPage';
 import { EditTaskPage } from '@/features/tasks/EditTaskPage';
 import { NewTaskPage } from '@/features/tasks/NewTaskPage';
@@ -50,6 +51,7 @@ export const routes: RouteObject[] = [
           { path: '/plans/new', element: <NewPlanPage /> },
           { path: '/plans/:planId', element: <PlanDetailPage /> },
           { path: '/plans/:planId/edit', element: <EditPlanPage /> },
+          { path: '/plans/:planId/reminders', element: <PlanRemindersPage /> },
           { path: '/tags', element: <TagsPage /> },
           { path: '/settings/notifications', element: <NotificationSettingsPage /> },
           { path: '*', element: <NotFoundPage /> },
