@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from '@/api/client';
-import type { MyPlansRole, Plan, RsvpResponse } from '@/api/types';
+import type { MyPlansRole, Plan, RsvpResponse, ShareLinkCreated } from '@/api/types';
 import { useAuth } from '@/features/auth/AuthProvider';
 import {
   cancelPlan,
@@ -13,6 +13,8 @@ import {
   listMyPlans,
   listParticipants,
   putMyRsvp,
+  regenerateShareLink,
+  revokeShareLink,
   updatePlan,
 } from './plansApi';
 
@@ -56,11 +58,11 @@ const shareLinkKey = (id: number) => ['plans', id, 'share-link'] as const;
 export const useShareLink = (id: number) =>
   useQuery({ queryKey: shareLinkKey(id), queryFn: () => getShareLink(id) });
 
-/** Al generar, la consulta pasa a "tiene enlace"; ante un 409 se refresca el enlace y el plan (puede haberse cerrado). */
-export function useCreateShareLink(id: number) {
+/** Crear y regenerar: la consulta pasa a "tiene enlace"; ante un 409 se refresca el enlace y el plan (puede haberse cerrado). */
+function useIssueShareLink(id: number, issue: (id: number) => Promise<ShareLinkCreated>) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => createShareLink(id),
+    mutationFn: () => issue(id),
     onSuccess: ({ createdAt }) =>
       queryClient.setQueryData(shareLinkKey(id), { shareLink: { createdAt } }),
     onError: (error) => {
@@ -69,6 +71,17 @@ export function useCreateShareLink(id: number) {
         void queryClient.invalidateQueries({ queryKey: planKey(id), exact: true });
       }
     },
+  });
+}
+
+export const useCreateShareLink = (id: number) => useIssueShareLink(id, createShareLink);
+export const useRegenerateShareLink = (id: number) => useIssueShareLink(id, regenerateShareLink);
+
+export function useRevokeShareLink(id: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => revokeShareLink(id),
+    onSuccess: () => queryClient.setQueryData(shareLinkKey(id), { shareLink: null }),
   });
 }
 

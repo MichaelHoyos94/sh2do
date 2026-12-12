@@ -1,0 +1,148 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-24 Revocar y regenerar enlaces
+  version: 1.0.0
+  description: |
+    El creador de un plan revoca su enlace vigente o lo regenera (revoca el vigente y crea otro con un token
+    nuevo). Solo el creador accede; un plan ajeno, inexistente o del que solo soy asistente responde `404`.
+
+    Un enlace revocado deja de funcionar de inmediato: `GET /share-links/{token}` y `…/rsvp` responden el
+    `404` de STD-21. Revocar o regenerar no cambia las respuestas de los participantes ni su acceso desde
+    `Mis planes` (STD-23).
+
+    Como en STD-20, la URL con el token **solo aparece en la respuesta** de la operación que lo crea.
+
+    **Errores**: `application/problem+json` (RFC 9457) con `code` estable; `title`, `detail` y `message` en español.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: share-links
+
+security:
+  - bearerAuth: []
+
+paths:
+  /plans/{planId}/share-link:
+    parameters:
+      - $ref: '#/components/parameters/PlanId'
+    delete:
+      tags: [share-links]
+      operationId: revokeShareLink
+      summary: Revocar el enlace vigente de un plan propio
+      description: |
+        Marca el enlace vigente como revocado. Idempotente: sin enlace vigente también responde `204`.
+        Funciona con el plan en cualquier estado.
+      responses:
+        '204':
+          description: El plan ya no tiene enlace vigente.
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /plans/{planId}/share-link/regenerate:
+    parameters:
+      - $ref: '#/components/parameters/PlanId'
+    post:
+      tags: [share-links]
+      operationId: regenerateShareLink
+      summary: Regenerar el enlace de un plan propio
+      description: |
+        En una sola operación revoca el enlace vigente (si lo hay) y crea uno nuevo con un token distinto.
+        Devuelve la nueva URL; es la **única** vez que se entrega. Sin body.
+        El plan debe estar activo (`409 PLAN_CANCELLED` / `PLAN_FINISHED`); en ese caso el enlace vigente no cambia.
+      responses:
+        '201':
+          description: Enlace nuevo generado; el anterior ya no funciona.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareLinkCreated' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/PlanClosed' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    PlanId:
+      name: planId
+      in: path
+      required: true
+      description: Un id que no sea un entero positivo responde `404`.
+      schema: { type: integer, minimum: 1 }
+  responses:
+    Unauthenticated:
+      description: Sin sesión o con un access token inválido o vencido (`UNAUTHENTICATED`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: El plan no existe, es de otro usuario o solo soy asistente (`NOT_FOUND`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/not-found
+            title: No encontrado
+            status: 404
+            detail: Este plan no existe.
+            code: NOT_FOUND
+    PlanClosed:
+      description: El plan está cancelado (`PLAN_CANCELLED`) o ya pasó su hora (`PLAN_FINISHED`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          examples:
+            cancelled:
+              value:
+                type: https://sh2do.app/problems/plan-cancelled
+                title: Plan cancelado
+                status: 409
+                detail: Este plan está cancelado y ya no se puede modificar.
+                code: PLAN_CANCELLED
+            finished:
+              value:
+                type: https://sh2do.app/problems/plan-finished
+                title: Plan finalizado
+                status: 409
+                detail: Este plan ya pasó y es de solo lectura.
+                code: PLAN_FINISHED
+  schemas:
+    ShareLinkCreated:
+      type: object
+      additionalProperties: false
+      required: [url, createdAt]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: '`{APP_URL}/p/{token}`, con un token base64url de 43 caracteres distinto del anterior. No se vuelve a entregar.'
+          example: http://localhost:5173/p/3q2-7wAbCdEfGhIjKlMnOpQrStUvWxYz0123456789A
+        createdAt: { type: string, format: date-time, description: 'Instante UTC (`Z`) del enlace nuevo.' }
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - UNAUTHENTICATED
+            - NOT_FOUND
+            - PLAN_CANCELLED
+            - PLAN_FINISHED
+            - INTERNAL_ERROR
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }

@@ -24,6 +24,10 @@ export const getShareLink = (id: number) =>
   request<ShareLinkStatus>('GET', `/plans/${id}/share-link`, { auth: true });
 export const createShareLink = (id: number) =>
   request<ShareLinkCreated>('POST', `/plans/${id}/share-link`, { auth: true });
+export const revokeShareLink = (id: number) =>
+  request<void>('DELETE', `/plans/${id}/share-link`, { auth: true });
+export const regenerateShareLink = (id: number) =>
+  request<ShareLinkCreated>('POST', `/plans/${id}/share-link/regenerate`, { auth: true });
 
 /** Sesión opcional: el Bearer solo se envía si hay sesión, así un anónimo nunca recibe un 401. */
 export const getSharedPlan = (token: string, authenticated: boolean) =>

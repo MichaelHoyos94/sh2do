@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { describeError } from '@/api/client';
 import type { Plan } from '@/api/types';
 import { Alert } from '@/components/ui/alert';
@@ -8,29 +8,74 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { formatInstant } from '@/features/tasks/format';
-import { useCreateShareLink, useShareLink } from './usePlans';
+import { ShareLinkDialog } from './ShareLinkDialog';
+import {
+  useCreateShareLink,
+  useRegenerateShareLink,
+  useRevokeShareLink,
+  useShareLink,
+} from './usePlans';
 
 export function ShareLinkSection({ plan }: { plan: Plan }) {
   const query = useShareLink(plan.id);
   const create = useCreateShareLink(plan.id);
+  const regenerate = useRegenerateShareLink(plan.id);
+  const revoke = useRevokeShareLink(plan.id);
   const timezone = useAuth().user?.timezone;
-  const [copied, setCopied] = useState<boolean | null>(null);
+  // El resultado del copiado va atado a su URL: al regenerar o revocar no se arrastra a otra (QA M1).
+  const [copied, setCopied] = useState<{ url: string; ok: boolean } | null>(null);
 
   const copy = async (url: string) => {
     // Se limpia antes para que un segundo copiado vuelva a anunciarse.
     setCopied(null);
     try {
       await navigator.clipboard.writeText(url);
-      setCopied(true);
+      setCopied({ url, ok: true });
     } catch {
-      setCopied(false);
+      setCopied({ url, ok: false });
     }
   };
 
+  // La URL de la última generación; al regenerar se descarta la de "crear".
+  const issued = regenerate.data ?? create.data;
+
+  const actions = (
+    <div className="flex flex-wrap gap-3">
+      {plan.state === 'active' && (
+        <ShareLinkDialog
+          trigger="Generar enlace nuevo"
+          title="¿Generar un enlace nuevo?"
+          description="El enlace actual dejará de funcionar de inmediato y se creará otro. Quienes ya respondieron conservan su respuesta y el acceso desde Mis planes."
+          confirm="Sí, generar nuevo"
+          pending={regenerate.isPending}
+          failed={regenerate.isError}
+          onConfirm={() => regenerate.mutate(undefined, { onSuccess: () => create.reset() })}
+        />
+      )}
+      <ShareLinkDialog
+        trigger="Revocar enlace"
+        title="¿Revocar el enlace?"
+        description="El enlace actual dejará de funcionar de inmediato. Quienes ya respondieron conservan su respuesta y el acceso desde Mis planes."
+        confirm="Sí, revocar"
+        pending={revoke.isPending}
+        failed={revoke.isError}
+        onConfirm={() =>
+          revoke.mutate(undefined, {
+            onSuccess: () => {
+              create.reset();
+              regenerate.reset();
+            },
+          })
+        }
+      />
+    </div>
+  );
+
   let body;
-  if (create.data) {
+  if (issued) {
     // La URL solo existe aquí, en la respuesta de esta visita: el servidor no la guarda.
-    const { url } = create.data;
+    const { url } = issued;
+    const copiedOk = copied?.url === url ? copied.ok : null;
     body = (
       <>
         <p className="font-semibold">
@@ -38,8 +83,10 @@ export function ShareLinkSection({ plan }: { plan: Plan }) {
         </p>
         <div className="space-y-2">
           <Label htmlFor="share-link-url">Enlace para compartir</Label>
-          {/* El botón "Obtener enlace" desaparece: el foco pasa al campo, que queda seleccionado. */}
+          {/* El botón "Obtener enlace" desaparece: el foco pasa al campo, que queda seleccionado.
+              `key` lo vuelve a montar con cada URL nueva, para enfocarla y seleccionarla también al regenerar (QA m2). */}
           <Input
+            key={url}
             id="share-link-url"
             readOnly
             autoFocus
@@ -53,14 +100,15 @@ export function ShareLinkSection({ plan }: { plan: Plan }) {
           </Button>
           {/* La región viva existe antes del mensaje para que los lectores de pantalla lo anuncien. */}
           <p role="status" className="font-semibold">
-            {copied === true ? 'Enlace copiado.' : ''}
+            {copiedOk === true ? 'Enlace copiado.' : ''}
           </p>
         </div>
-        {copied === false && (
+        {copiedOk === false && (
           <Alert variant="destructive" role="alert">
             No se pudo copiar. Selecciona el enlace y cópialo a mano.
           </Alert>
         )}
+        {actions}
       </>
     );
   } else if (query.isError) {
@@ -77,11 +125,14 @@ export function ShareLinkSection({ plan }: { plan: Plan }) {
     );
   } else if (query.data.shareLink) {
     body = (
-      <p>
-        Este plan ya tiene un enlace para compartir, creado el{' '}
-        {formatInstant(query.data.shareLink.createdAt, timezone)}. Por seguridad, la URL solo se
-        muestra al generarla.
-      </p>
+      <>
+        <p>
+          Este plan ya tiene un enlace para compartir, creado el{' '}
+          {formatInstant(query.data.shareLink.createdAt, timezone)}. Por seguridad, la URL solo se
+          muestra al generarla.
+        </p>
+        {actions}
+      </>
     );
   } else if (plan.state === 'active') {
     body = (
@@ -96,17 +147,29 @@ export function ShareLinkSection({ plan }: { plan: Plan }) {
     body = <p>Un plan cancelado o finalizado no se puede compartir.</p>;
   }
 
+  // Ref estable: el foco pasa al aviso una sola vez, no en cada render.
+  const focusOnMount = useCallback((el: HTMLElement | null) => el?.focus(), []);
+  const revoked = revoke.isSuccess && !issued;
+
   return (
     <section aria-labelledby="share-heading">
       <Card className="space-y-4">
         <h2 id="share-heading" className="text-lg font-semibold">
           Compartir
         </h2>
+        {revoked && (
+          <p role="status" tabIndex={-1} ref={focusOnMount} className="font-semibold">
+            Enlace revocado: ya no funciona.
+          </p>
+        )}
         {body}
-        {create.isError && (
-          <Alert variant="destructive" role="alert">
-            {describeError(create.error)}
-          </Alert>
+        {[create, regenerate, revoke].map(
+          (m, i) =>
+            m.isError && (
+              <Alert key={i} variant="destructive" role="alert">
+                {describeError(m.error)}
+              </Alert>
+            ),
         )}
       </Card>
     </section>

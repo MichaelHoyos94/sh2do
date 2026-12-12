@@ -9,6 +9,9 @@ export const shareLinksRepository = {
   findActiveByHash: (tokenHash: string) =>
     prisma.planShareLink.findFirst({ where: { tokenHash, revokedAt: null } }),
 
+  revokeActive: (db: Db, planId: number, now: Date) =>
+    db.planShareLink.updateMany({ where: { planId, revokedAt: null }, data: { revokedAt: now } }),
+
   create: (db: Db, data: { planId: number; tokenHash: string; now: Date }) =>
     db.planShareLink.create({
       data: { planId: data.planId, tokenHash: data.tokenHash, createdAt: data.now },
