@@ -13,6 +13,7 @@ import { formatPlanStart, STATE_LABELS, STATE_VARIANT } from './format';
 import { PlanNotFound } from './PlanNotFound';
 import { AttendeesSection } from './AttendeesSection';
 import { ShareLinkSection } from './ShareLinkSection';
+import { PlanRemindersSection } from './PlanRemindersSection';
 import { isPlanNotFound, parsePlanId, useCancelPlan, usePlan } from './usePlans';
 
 export function PlanDetailPage() {
@@ -93,6 +94,7 @@ export function PlanDetailPage() {
           )}
         </dl>
       </Card>
+      <PlanRemindersSection planId={plan.id} state={plan.state} />
       {plan.isCreator && (
         <>
           <ShareLinkSection plan={plan} />

@@ -6,15 +6,23 @@ export interface SlotWrite {
   enabled: boolean;
 }
 
+/** De quién son los recordatorios: un pendiente (STD-15) o una participación en un plan (STD-25). */
+export type ReminderOwner = { taskId: number } | { planParticipantId: number };
+
 export const remindersRepository = {
-  findByTask: (taskId: number, db: Db = prisma) =>
-    db.reminderSetting.findMany({ where: { taskId }, orderBy: { slot: 'asc' } }),
+  findByOwner: (owner: ReminderOwner, db: Db = prisma) =>
+    db.reminderSetting.findMany({ where: owner, orderBy: { slot: 'asc' } }),
+
+  findEnabledByParticipants: (db: Db, planParticipantIds: number[]) =>
+    db.reminderSetting.findMany({
+      where: { planParticipantId: { in: planParticipantIds }, enabled: true },
+    }),
 
   /** Los slots no se borran (conservan su historial): se crean o se reescriben. */
   async upsertSlots(
     db: Db,
     userId: number,
-    taskId: number,
+    owner: ReminderOwner,
     slots: SlotWrite[],
     existingBySlot: Map<number, { id: number }>,
   ) {
@@ -23,32 +31,38 @@ export const remindersRepository = {
       if (existing) {
         await db.reminderSetting.update({ where: { id: existing.id }, data: s });
       } else {
-        await db.reminderSetting.create({ data: { ...s, userId, taskId } });
+        await db.reminderSetting.create({ data: { ...s, userId, ...owner } });
       }
     }
   },
 
-  disableByTask: (db: Db, taskId: number) =>
-    db.reminderSetting.updateMany({ where: { taskId, enabled: true }, data: { enabled: false } }),
+  disableByOwner: (db: Db, owner: ReminderOwner) =>
+    db.reminderSetting.updateMany({ where: { ...owner, enabled: true }, data: { enabled: false } }),
 
   /** Solo `pending`: lo ya procesado es historial y bloquea duplicados por `dedupe_key`. */
   deletePendingByOccurrence: (db: Db, taskOccurrenceId: number) =>
     db.scheduledReminder.deleteMany({ where: { taskOccurrenceId, status: 'pending' } }),
 
+  deletePendingByParticipants: (db: Db, planParticipantIds: number[]) =>
+    db.scheduledReminder.deleteMany({
+      where: { planParticipantId: { in: planParticipantIds }, status: 'pending' },
+    }),
+
   createScheduled: (
     db: Db,
     rows: {
       reminderSettingId: number;
-      taskOccurrenceId: number;
+      taskOccurrenceId?: number;
+      planParticipantId?: number;
       fireAtUtc: Date;
       dedupeKey: string;
     }[],
   ) => db.scheduledReminder.createMany({ data: rows, skipDuplicates: true }),
 
-  /** Los más antiguos primero. Sin ocurrencia son de planes (STD-25): no son de este despachador. */
+  /** Los más antiguos primero, de pendientes y de planes. */
   findDue: (now: Date, limit: number) =>
     prisma.scheduledReminder.findMany({
-      where: { status: 'pending', fireAtUtc: { lte: now }, taskOccurrenceId: { not: null } },
+      where: { status: 'pending', fireAtUtc: { lte: now } },
       orderBy: { fireAtUtc: 'asc' },
       take: limit,
       include: { reminderSetting: true },

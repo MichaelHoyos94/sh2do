@@ -16,7 +16,7 @@ export const plansRepository = {
     return db.plan.create({ data: { ...fields, createdAt: now, updatedAt: now } });
   },
 
-  findById: (id: number) => prisma.plan.findUnique({ where: { id } }),
+  findById: (id: number, db: Db = prisma) => db.plan.findUnique({ where: { id } }),
 
   /** Busca por id y creador a la vez: lo ajeno es indistinguible de lo inexistente (R-07). */
   findOwned: (id: number, userId: number) =>
@@ -61,11 +61,11 @@ export const plansRepository = {
       take: opts.take,
     }),
 
-  update: (id: number, data: PlanData, now: Date) =>
-    prisma.plan.update({ where: { id }, data: { ...data, updatedAt: now } }),
+  update: (db: Db, id: number, data: PlanData, now: Date) =>
+    db.plan.update({ where: { id }, data: { ...data, updatedAt: now } }),
 
-  cancel: (id: number, now: Date) =>
-    prisma.plan.update({
+  cancel: (db: Db, id: number, now: Date) =>
+    db.plan.update({
       where: { id },
       data: { status: 'cancelled', cancelledAt: now, updatedAt: now },
     }),

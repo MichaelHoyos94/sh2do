@@ -13,21 +13,23 @@ const minutesBefore = z
   .min(0, RANGE_MESSAGE)
   .max(MAX_MINUTES_BEFORE, RANGE_MESSAGE);
 
-export const setRemindersSchema = z.strictObject({
-  reminders: z
-    .array(z.strictObject({ minutesBefore }), { error: 'Los recordatorios deben ser una lista.' })
-    .check((ctx) => {
-      const list = ctx.value;
-      const message =
-        list.length > MAX_REMINDERS
-          ? `Máximo ${MAX_REMINDERS} recordatorios por pendiente.`
-          : new Set(list.map((r) => r.minutesBefore)).size !== list.length
-            ? 'No repitas la misma anticipación.'
-            : null;
-      if (message) ctx.issues.push({ code: 'custom', input: list, message });
-    }),
-});
-export type SetRemindersInput = z.output<typeof setRemindersSchema>;
+/** `noun` solo cambia el mensaje del máximo: "por pendiente" / "por plan". */
+export const remindersBodySchema = (noun: 'pendiente' | 'plan') =>
+  z.strictObject({
+    reminders: z
+      .array(z.strictObject({ minutesBefore }), { error: 'Los recordatorios deben ser una lista.' })
+      .check((ctx) => {
+        const list = ctx.value;
+        const message =
+          list.length > MAX_REMINDERS
+            ? `Máximo ${MAX_REMINDERS} recordatorios por ${noun}.`
+            : new Set(list.map((r) => r.minutesBefore)).size !== list.length
+              ? 'No repitas la misma anticipación.'
+              : null;
+        if (message) ctx.issues.push({ code: 'custom', input: list, message });
+      }),
+  });
+export type SetRemindersInput = z.output<ReturnType<typeof remindersBodySchema>>;
 
 /** Lo que `reminders` necesita de la ocurrencia: no conoce el módulo `tasks`. */
 export interface ReminderOccurrence {
@@ -43,6 +45,13 @@ export type ReminderTargetState = Pick<
   'status' | 'scheduledAtUtc' | 'timezone'
 >;
 
+/** Lo que `reminders` necesita del plan: no conoce el módulo `plans`. */
+export interface ReminderPlanTarget {
+  status: 'active' | 'cancelled';
+  startsAtUtc: Date;
+  timezone: string;
+}
+
 export interface ReminderDto {
   minutesBefore: number;
   remindAt: string;
@@ -51,7 +60,7 @@ export interface ReminderDto {
 /** Solo los activos, de menor a mayor anticipación. Sin instante del pendiente no hay recordatorios. */
 export function toReminderDtos(
   settings: { minutesBefore: number; enabled: boolean }[],
-  occurrence: ReminderOccurrence,
+  occurrence: Pick<ReminderOccurrence, 'scheduledAtUtc' | 'timezone'>,
 ): ReminderDto[] {
   const { scheduledAtUtc, timezone } = occurrence;
   if (!scheduledAtUtc) return [];
