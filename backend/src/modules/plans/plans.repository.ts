@@ -62,6 +62,34 @@ export const plansRepository = {
       take: opts.take,
     }),
 
+  /** Planes cancelados o ya iniciados entre `ids`, por `(startsAtUtc, id)` descendente; `after` excluido (keyset). */
+  listHistory: (opts: {
+    ids: number[];
+    now: Date;
+    after?: { startsAtUtc: Date; id: number };
+    take: number;
+  }) =>
+    prisma.plan.findMany({
+      where: {
+        id: { in: opts.ids },
+        AND: [
+          { OR: [{ status: 'cancelled' }, { startsAtUtc: { lte: opts.now } }] },
+          ...(opts.after
+            ? [
+                {
+                  OR: [
+                    { startsAtUtc: { lt: opts.after.startsAtUtc } },
+                    { startsAtUtc: opts.after.startsAtUtc, id: { lt: opts.after.id } },
+                  ],
+                },
+              ]
+            : []),
+        ],
+      },
+      orderBy: [{ startsAtUtc: 'desc' }, { id: 'desc' }],
+      take: opts.take,
+    }),
+
   update: (db: Db, id: number, data: PlanData, now: Date) =>
     db.plan.update({ where: { id }, data: { ...data, updatedAt: now } }),
 

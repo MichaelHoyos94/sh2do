@@ -12,6 +12,7 @@ import type { components as std21 } from './generated/std-21';
 import type { components as std22 } from './generated/std-22';
 import type { components as std23 } from './generated/std-23';
 import type { components as std25 } from './generated/std-25';
+import type { components as std27 } from './generated/std-27';
 
 export type User = components['schemas']['User'];
 export type AuthSession = components['schemas']['AuthSession'];
@@ -63,6 +64,9 @@ export type ParticipantsPage = std22['schemas']['ParticipantsPage'];
 export type MyPlanItem = std23['schemas']['MyPlanItem'];
 export type MyPlansPage = std23['schemas']['MyPlansPage'];
 export type MyPlansRole = std23['schemas']['MyPlansRole'];
+
+export type PlanHistoryItem = std27['schemas']['PlanHistoryItem'];
+export type PlanHistoryPage = std27['schemas']['PlanHistoryPage'];
 
 export type PlanReminders = std25['schemas']['PlanReminders'];
 export type SetPlanRemindersRequest = std25['schemas']['SetPlanRemindersRequest'];

@@ -7,6 +7,7 @@ import { RedirectIfAuthenticated, RequireAuth } from '@/features/auth/RouteGuard
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage';
 import { EditPlanPage } from '@/features/plans/EditPlanPage';
 import { NewPlanPage } from '@/features/plans/NewPlanPage';
+import { PlanHistoryPage } from '@/features/plans/PlanHistoryPage';
 import { PlansPage } from '@/features/plans/PlansPage';
 import { PlanDetailPage } from '@/features/plans/PlanDetailPage';
 import { PlanRemindersPage } from '@/features/plans/PlanRemindersPage';
@@ -48,6 +49,7 @@ export const routes: RouteObject[] = [
           { path: '/tasks/:taskId/edit', element: <EditTaskPage /> },
           { path: '/tasks/:taskId/reminders', element: <TaskRemindersPage /> },
           { path: '/plans', element: <PlansPage /> },
+          { path: '/plans/history', element: <PlanHistoryPage /> },
           { path: '/plans/new', element: <NewPlanPage /> },
           { path: '/plans/:planId', element: <PlanDetailPage /> },
           { path: '/plans/:planId/edit', element: <EditPlanPage /> },

@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { describeError } from '@/api/client';
 import type { MyPlansRole } from '@/api/types';
+import { LoadMoreButton } from '@/components/LoadMoreButton';
 import { PageTitle } from '@/components/PageTitle';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -36,9 +37,14 @@ export function PlansPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageTitle>Mis planes</PageTitle>
-        <Button asChild>
-          <Link to="/plans/new">Nuevo plan</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link to="/plans/history">Historial</Link>
+          </Button>
+          <Button asChild>
+            <Link to="/plans/new">Nuevo plan</Link>
+          </Button>
+        </div>
       </div>
 
       <div role="group" aria-labelledby={titleId} className="flex flex-wrap items-center gap-2">
@@ -114,19 +120,7 @@ export function PlansPage() {
         </ul>
       )}
 
-      {query.hasNextPage && (
-        <Button
-          type="button"
-          variant="outline"
-          // aria-disabled y no disabled: así el botón conserva el foco mientras carga (WCAG 2.4.3).
-          aria-disabled={query.isFetchingNextPage}
-          onClick={() => {
-            if (!query.isFetchingNextPage) void query.fetchNextPage();
-          }}
-        >
-          Ver más
-        </Button>
-      )}
+      <LoadMoreButton query={query} />
     </div>
   );
 }

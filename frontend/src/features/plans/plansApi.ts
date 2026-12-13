@@ -5,6 +5,7 @@ import type {
   MyPlansRole,
   MyRsvp,
   Plan,
+  PlanHistoryPage,
   ParticipantsPage,
   RsvpResponse,
   ShareLinkCreated,
@@ -46,6 +47,14 @@ export function listParticipants(
   const query = new URLSearchParams({ response });
   if (cursor) query.set('cursor', cursor);
   return request<ParticipantsPage>('GET', `/plans/${planId}/participants?${query}`, {
+    auth: true,
+  });
+}
+
+export function listPlanHistory(cursor?: string | null) {
+  const query = new URLSearchParams();
+  if (cursor) query.set('cursor', cursor);
+  return request<PlanHistoryPage>('GET', `/plans/history${cursor ? `?${query}` : ''}`, {
     auth: true,
   });
 }

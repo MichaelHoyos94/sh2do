@@ -37,6 +37,7 @@ describe('PlansPage', () => {
     expect(within(first).getByText('Organizas')).toBeInTheDocument();
     expect(within(second).getByText('Vas')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Nuevo plan' })).toHaveAttribute('href', '/plans/new');
+    expect(screen.getByRole('link', { name: 'Historial' })).toHaveAttribute('href', '/plans/history');
   });
 
   it('CA-01: los chips filtran, marcan aria-pressed y guardan el valor en ?role=', async () => {
