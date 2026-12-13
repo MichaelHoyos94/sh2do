@@ -2,6 +2,7 @@ import type { Plan } from '../../generated/prisma/client.js';
 import { clock } from '../../shared/clock.js';
 import { runInTransaction, type Db } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/http/problem.js';
+import type { SendEmailJob } from '../../shared/queue/queues.js';
 import {
   dateColumnToString,
   stringToDateColumn,
@@ -9,6 +10,7 @@ import {
   timeColumnToString,
   toUtcInstant,
 } from '../../shared/time.js';
+import { notificationsService } from '../notifications/notifications.service.js';
 import { participationService } from '../participation/participation.service.js';
 import type { ListParticipantsQuery } from '../participation/participation.schemas.js';
 import type { SetRemindersInput } from '../reminders/reminders.schemas.js';
@@ -24,6 +26,36 @@ import {
   type CreatePlanInput,
   type UpdatePlanInput,
 } from './plans.schemas.js';
+
+type EventValues = Record<string, string | null>;
+
+/**
+ * Registra el evento y avisa a los `going` menos el autor, en la transacción del cambio (STD-26 R-02, R-03).
+ * Devuelve los correos por encolar tras el commit.
+ */
+async function recordChange(
+  tx: Db,
+  plan: Pick<Plan, 'id' | 'title' | 'createdByUserId'>,
+  eventType: 'updated' | 'cancelled',
+  changedFields: string[],
+  before: EventValues,
+  after: EventValues,
+): Promise<SendEmailJob[]> {
+  const event = await plansRepository.createChangeEvent(tx, {
+    planId: plan.id,
+    changedByUserId: plan.createdByUserId,
+    eventType,
+    changedFields,
+    beforeData: before,
+    afterData: after,
+  });
+  const going = await participationService.goingUserIds(plan.id, tx);
+  return notificationsService.notifyPlanChange(tx, {
+    event: { id: event.id, planId: plan.id, eventType, changedFields, before, after },
+    planTitle: plan.title,
+    recipientIds: going.filter((id) => id !== plan.createdByUserId),
+  });
+}
 
 const notFound = () => new AppError('NOT_FOUND', 'Este plan no existe.');
 
@@ -183,11 +215,14 @@ export const plansService = {
     });
   },
 
-  update: (userId: number, planId: number, input: UpdatePlanInput) =>
-    runInTransaction((tx) => updatePlan(tx, userId, planId, input)),
+  async update(userId: number, planId: number, input: UpdatePlanInput) {
+    const { dto, jobs } = await runInTransaction((tx) => updatePlan(tx, userId, planId, input));
+    await notificationsService.enqueueEmails(jobs);
+    return dto;
+  },
 
-  cancel: (userId: number, planId: number) =>
-    runInTransaction(async (tx) => {
+  async cancel(userId: number, planId: number) {
+    const { dto, jobs } = await runInTransaction(async (tx) => {
       const plan = await requireOwned(userId, planId, tx);
       const now = clock.now();
       plansService.assertOpen(plan, now);
@@ -196,8 +231,20 @@ export const plansService = {
         tx,
         await participationService.goingParticipantIds(planId, tx),
       );
-      return toPlanDto(cancelled, now, true);
-    }),
+      const startsAtUtc = plan.startsAtUtc.toISOString();
+      const jobs = await recordChange(
+        tx,
+        plan,
+        'cancelled',
+        ['status'],
+        { status: 'active', startsAtUtc },
+        { status: 'cancelled', startsAtUtc },
+      );
+      return { dto: toPlanDto(cancelled, now, true), jobs };
+    });
+    await notificationsService.enqueueEmails(jobs);
+    return dto;
+  },
 
   /** Respuestas del plan, solo para el creador (RN-PLA-8). Nunca correos ni ids. */
   async listParticipants(userId: number, planId: number, query: ListParticipantsQuery) {
@@ -243,7 +290,7 @@ async function updatePlan(tx: Db, userId: number, planId: number, input: UpdateP
     next.notes === plan.notes &&
     next.locationText === plan.locationText
   ) {
-    return toPlanDto(plan, now, true);
+    return { dto: toPlanDto(plan, now, true), jobs: [] };
   }
 
   // Se conserva la zona del plan aunque el creador haya cambiado la de su perfil (R-04).
@@ -268,5 +315,32 @@ async function updatePlan(tx: Db, userId: number, planId: number, input: UpdateP
       updated,
     );
   }
-  return toPlanDto(updated, now, true);
+
+  // Solo fecha, hora y ubicación avisan (STD-26 R-01); los valores ya vienen normalizados por Zod.
+  const changedFields = [
+    ...(startDate !== currentDate ? ['startDate'] : []),
+    ...(startTime !== currentTime ? ['startTime'] : []),
+    ...(next.locationText !== plan.locationText ? ['locationText'] : []),
+  ];
+  let jobs: SendEmailJob[] = [];
+  if (changedFields.length > 0) {
+    const values = {
+      startDate: [currentDate, startDate],
+      startTime: [currentTime, startTime],
+      locationText: [plan.locationText, next.locationText],
+    } as const;
+    const before: EventValues = {};
+    const after: EventValues = {};
+    for (const f of changedFields as (keyof typeof values)[]) {
+      [before[f], after[f]] = values[f];
+    }
+    if (scheduleChanged) {
+      before.startsAtUtc = plan.startsAtUtc.toISOString();
+      before.timezone = plan.timezone;
+      after.startsAtUtc = startsAtUtc.toISOString();
+      after.timezone = plan.timezone;
+    }
+    jobs = await recordChange(tx, updated, 'updated', changedFields, before, after);
+  }
+  return { dto: toPlanDto(updated, now, true), jobs };
 }

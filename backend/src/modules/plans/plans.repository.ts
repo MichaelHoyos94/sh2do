@@ -1,3 +1,4 @@
+import type { Prisma } from '../../generated/prisma/client.js';
 import { prisma, type Db } from '../../shared/db/prisma.js';
 
 export interface PlanData {
@@ -63,6 +64,18 @@ export const plansRepository = {
 
   update: (db: Db, id: number, data: PlanData, now: Date) =>
     db.plan.update({ where: { id }, data: { ...data, updatedAt: now } }),
+
+  createChangeEvent: (
+    db: Db,
+    data: {
+      planId: number;
+      changedByUserId: number;
+      eventType: 'updated' | 'cancelled';
+      changedFields: string[];
+      beforeData: Prisma.InputJsonObject;
+      afterData: Prisma.InputJsonObject;
+    },
+  ) => db.planChangeEvent.create({ data }),
 
   cancel: (db: Db, id: number, now: Date) =>
     db.plan.update({

@@ -36,6 +36,17 @@ export const usersService = {
     return new Map(users.map((u) => [u.id, u.displayName]));
   },
 
+  /** Destinatarios de un aviso de plan (STD-26): sin el hash ni la preferencia de correos. */
+  async getRecipients(userIds: number[], db?: Db) {
+    const users = await usersRepository.findByIds(userIds, db);
+    return users.map((u) => ({
+      id: u.id,
+      email: u.email,
+      displayName: u.displayName ?? '',
+      timezone: u.timezone,
+    }));
+  },
+
   /** Lo que necesita un aviso de recordatorio: sin el hash. Sin fila de preferencias, los correos están activos (R-02). */
   async getReminderRecipient(userId: number, db?: Db) {
     const user = await usersRepository.findById(userId, db);

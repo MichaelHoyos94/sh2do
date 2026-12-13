@@ -52,6 +52,11 @@ enum ScheduledReminderStatus {
   failed
 }
 
+enum PlanChangeEventType {
+  updated
+  cancelled
+}
+
 enum PlanStatus {
   active
   cancelled
@@ -83,6 +88,7 @@ model User {
   preference          UserPreference?
   plans               Plan[]
   planParticipations  PlanParticipant[]
+  planChangeEvents    PlanChangeEvent[]
 
   @@index([emailVerifiedAt], map: "idx_users_verified")
   @@map("users")
@@ -274,8 +280,8 @@ model ScheduledReminder {
   createdAt         DateTime                @default(now()) @map("created_at")
   updatedAt         DateTime                @updatedAt @map("updated_at")
 
-  reminderSetting ReminderSetting @relation(fields: [reminderSettingId], references: [id])
-  taskOccurrence  TaskOccurrence? @relation(fields: [taskOccurrenceId], references: [id], onDelete: Cascade)
+  reminderSetting ReminderSetting  @relation(fields: [reminderSettingId], references: [id])
+  taskOccurrence  TaskOccurrence?  @relation(fields: [taskOccurrenceId], references: [id], onDelete: Cascade)
   planParticipant PlanParticipant? @relation(fields: [planParticipantId], references: [id], onDelete: Cascade)
   notifications   Notification[]
 
@@ -288,8 +294,6 @@ model ScheduledReminder {
 model Notification {
   id                  Int              @id @default(autoincrement())
   userId              Int              @map("user_id")
-  // STD-25 ya lo escribe (recordatorios de plan); la FK del modelo (SET NULL) llega con STD-26 junto con
-  // plan_change_event_id. Hoy los planes no se eliminan, así que no puede quedar colgando.
   planId              Int?             @map("plan_id")
   taskOccurrenceId    Int?             @map("task_occurrence_id")
   scheduledReminderId Int?             @map("scheduled_reminder_id")
@@ -303,8 +307,10 @@ model Notification {
   createdAt           DateTime         @default(now()) @map("created_at")
 
   user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan              Plan?              @relation(fields: [planId], references: [id], onDelete: SetNull)
   taskOccurrence    TaskOccurrence?    @relation(fields: [taskOccurrenceId], references: [id], onDelete: SetNull)
   scheduledReminder ScheduledReminder? @relation(fields: [scheduledReminderId], references: [id], onDelete: SetNull)
+  planChangeEvent   PlanChangeEvent?   @relation(fields: [planChangeEventId], references: [id], onDelete: SetNull)
   emailDeliveries   EmailDelivery[]
 
   @@index([userId, readAt, createdAt], map: "idx_notifications_inbox")
@@ -328,13 +334,33 @@ model Plan {
   updatedAt       DateTime   @updatedAt @map("updated_at")
 
   // RESTRICT hasta que exista el borrado de cuenta (mismo criterio que el resto de FK hacia users).
-  creator      User              @relation(fields: [createdByUserId], references: [id])
-  participants PlanParticipant[]
-  shareLinks   PlanShareLink[]
+  creator       User              @relation(fields: [createdByUserId], references: [id])
+  participants  PlanParticipant[]
+  shareLinks    PlanShareLink[]
+  changeEvents  PlanChangeEvent[]
+  notifications Notification[]
 
   @@index([createdByUserId], map: "idx_plans_creator")
   @@index([startsAtUtc, status], map: "idx_plans_schedule")
   @@map("plans")
+}
+
+model PlanChangeEvent {
+  id              Int                 @id @default(autoincrement())
+  planId          Int                 @map("plan_id")
+  changedByUserId Int                 @map("changed_by_user_id")
+  eventType       PlanChangeEventType @map("event_type")
+  changedFields   Json                @map("changed_fields")
+  beforeData      Json                @map("before_data")
+  afterData       Json                @map("after_data")
+  createdAt       DateTime            @default(now()) @map("created_at")
+
+  plan          Plan           @relation(fields: [planId], references: [id], onDelete: Cascade)
+  changedBy     User           @relation(fields: [changedByUserId], references: [id])
+  notifications Notification[]
+
+  @@index([planId, createdAt], map: "idx_plan_events_plan")
+  @@map("plan_change_events")
 }
 
 model PlanShareLink {

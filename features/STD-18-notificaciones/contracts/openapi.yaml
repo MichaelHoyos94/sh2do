@@ -10,8 +10,8 @@ info:
     y solo ven o modifican las del usuario de la sesión. Una notificación ajena o inexistente responde
     `404`. No se requiere correo verificado.
 
-    Las notificaciones las crea el worker (STD-16 para recordatorios; STD-26 para planes). Esta API no
-    las crea, no las elimina y no permite volver a marcarlas como no leídas.
+    Las notificaciones las crean el worker (recordatorios: STD-16 y STD-25) y la edición o cancelación de un
+    plan (avisos de cambios: STD-26). Esta API no las crea, no las elimina y no permite volver a marcarlas como no leídas.
 
     **Errores**: `application/problem+json` (RFC 9457) con `code` estable; `title`, `detail` y `message` en español.
 servers:
@@ -142,7 +142,7 @@ components:
     NotificationKind:
       type: string
       enum: [reminder, plan_updated, plan_cancelled]
-      description: Origen del aviso. Hoy solo se generan `reminder` (STD-16); los de planes llegan con STD-26.
+      description: Origen del aviso. `reminder` es un recordatorio (STD-16, STD-25); `plan_updated` y `plan_cancelled`, un cambio de fecha, hora o ubicación o la cancelación de un plan (STD-26).
 
     Notification:
       type: object

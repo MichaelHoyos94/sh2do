@@ -31,6 +31,8 @@ export const participationService = {
   goingParticipantIds: (planId: number, db?: Db) =>
     participationRepository.listGoingIds(planId, db),
 
+  goingUserIds: (planId: number, db?: Db) => participationRepository.listGoingUserIds(planId, db),
+
   findById: (id: number, db?: Db) => participationRepository.findById(id, db),
 
   async getResponse(plan: { id: number; createdByUserId: number }, userId: number) {

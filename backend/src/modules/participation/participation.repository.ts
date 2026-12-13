@@ -20,6 +20,14 @@ export const participationRepository = {
       })
     ).map((r) => r.id),
 
+  listGoingUserIds: async (planId: number, db: Db = prisma) =>
+    (
+      await db.planParticipant.findMany({
+        where: { planId, rsvpStatus: 'going' },
+        select: { userId: true },
+      })
+    ).map((r) => r.userId),
+
   /** Una respuesta vigente por usuario y plan: la clave única `uq_plan_user` la garantiza. */
   upsert: (
     data: { planId: number; userId: number; rsvpStatus: RsvpResponse; respondedAt: Date },
