@@ -10,6 +10,12 @@ export const usersRepository = {
 
   findById: (id: number, db: Db = prisma) => db.user.findUnique({ where: { id } }),
 
+  findByIds: (ids: number[], db: Db = prisma) =>
+    db.user.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, email: true, displayName: true, timezone: true },
+    }),
+
   findDisplayNames: (ids: number[]) =>
     prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } }),
 

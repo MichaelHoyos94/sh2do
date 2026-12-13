@@ -1,0 +1,28 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-26 Recibir avisos de cambios o cancelación
+  version: 1.0.0
+  description: |
+    STD-26 no añade rutas ni cambia respuestas. Este contrato documenta los **efectos** de dos operaciones
+    existentes (contrato de STD-19) y los avisos que aparecen en la bandeja (contrato de STD-18).
+
+    **`PATCH /api/v1/plans/{planId}`**: si cambia de verdad `startDate`, `startTime` o `locationText`
+    (comparados ya normalizados), se registra un `plan_change_events` de tipo `updated` y cada participante
+    con `going` en ese instante, salvo el creador, recibe:
+    - una notificación `kind: plan_updated` (título = título del plan; cuerpo en su zona horaria, p. ej.
+      "Ahora empieza el 11 de abril de 2027 a las 20:30. Nueva ubicación: Bar La Esquina.");
+    - un correo "Cambios en el plan: {título}" con el antes y el después y el enlace "Ver plan".
+    Cambiar solo `title`, `description` o `notes` no avisa.
+
+    **`POST /api/v1/plans/{planId}/cancel`**: registra un evento `cancelled`, y los mismos destinatarios
+    reciben una notificación `kind: plan_cancelled` ("Se canceló. Iba a empezar el … a las ….") y un correo
+    "Plan cancelado: {título}".
+
+    El correo se envía aunque el destinatario haya desactivado los correos de recordatorio
+    (`emailRemindersEnabled: false`). Las respuestas HTTP de ambas operaciones no cambian.
+
+    Los avisos se leen con `GET /api/v1/notifications` (STD-18), sin cambios en su esquema: `kind` ya admite
+    `plan_updated` y `plan_cancelled`.
+servers:
+  - url: /api/v1
+paths: {}

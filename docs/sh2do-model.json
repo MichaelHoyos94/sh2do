@@ -1688,7 +1688,7 @@
           "check": "",
           "primary": false,
           "unique": false,
-          "notNull": false,
+          "notNull": true,
           "increment": false,
           "comment": "Lista de campos cambiados; solo fecha/hora/lugar/cancelación avisa"
         },
@@ -1700,7 +1700,7 @@
           "check": "",
           "primary": false,
           "unique": false,
-          "notNull": false,
+          "notNull": true,
           "increment": false,
           "comment": ""
         },
@@ -1712,7 +1712,7 @@
           "check": "",
           "primary": false,
           "unique": false,
-          "notNull": false,
+          "notNull": true,
           "increment": false,
           "comment": ""
         },

@@ -4,6 +4,7 @@ import { notificationsService } from '../modules/notifications/notifications.ser
 import { clock } from '../shared/clock.js';
 import { env } from '../shared/config/env.js';
 import { emailDeliveriesRepository as deliveries } from '../shared/mail/email-deliveries.repository.js';
+import { planChangeTemplate } from '../shared/mail/templates/plan-change.js';
 import { reminderTemplate } from '../shared/mail/templates/reminder.js';
 import { passwordChangedTemplate } from '../shared/mail/templates/password-changed.js';
 import { resetPasswordTemplate } from '../shared/mail/templates/reset-password.js';
@@ -26,11 +27,15 @@ const linkTo = (path: string, token: string | undefined) => {
 };
 
 type ReminderEmail = NonNullable<Awaited<ReturnType<typeof notificationsService.getReminderEmail>>>;
+type PlanChangeEmail = NonNullable<
+  Awaited<ReturnType<typeof notificationsService.getPlanChangeEmail>>
+>;
 
 function buildMail(
   kind: EmailKind,
   { token, displayName }: SendEmailJob,
   reminder: ReminderEmail | null,
+  planChange: PlanChangeEmail | null,
 ): Omit<MailMessage, 'to'> {
   switch (kind) {
     case 'verify_email':
@@ -47,6 +52,13 @@ function buildMail(
           reminder!.target === 'plan'
             ? `${env.APP_URL}/plans/${reminder!.planId}`
             : `${env.APP_URL}/tasks/${reminder!.taskId}`,
+      });
+    case 'plan_updated':
+    case 'plan_cancelled':
+      return planChangeTemplate({
+        displayName,
+        ...planChange!, // processEmailJob no llega aquí sin los datos
+        url: `${env.APP_URL}/plans/${planChange!.planId}`,
       });
     default:
       throw new Error(`Unsupported email kind: ${kind}`);
@@ -65,6 +77,12 @@ export async function processEmailJob(job: EmailJob, transport: MailTransport): 
     delivery.kind === 'reminder' && delivery.notificationId
       ? await notificationsService.getReminderEmail(delivery.notificationId)
       : null;
+  // Los avisos de cambio no caducan: no llevan la regla de 2 h de los recordatorios (STD-26 R-05).
+  const planChange =
+    (delivery.kind === 'plan_updated' || delivery.kind === 'plan_cancelled') &&
+    delivery.notificationId
+      ? await notificationsService.getPlanChangeEmail(delivery.notificationId)
+      : null;
   const isCurrent =
     delivery.kind === 'verify_email'
       ? await authService.isVerificationLinkCurrent(tokenId)
@@ -73,9 +91,14 @@ export async function processEmailJob(job: EmailJob, transport: MailTransport): 
         : delivery.kind === 'reminder'
           ? reminder !== null &&
             clock.now().getTime() - reminder.fireAtUtc.getTime() <= REMINDER_MAX_LATE_MS
-          : true;
+          : delivery.kind === 'plan_updated' || delivery.kind === 'plan_cancelled'
+            ? planChange !== null
+            : true;
   if (!isCurrent) {
-    const reason = delivery.kind === 'reminder' ? 'stale' : 'superseded';
+    const reason =
+      delivery.kind === 'verify_email' || delivery.kind === 'reset_password'
+        ? 'superseded'
+        : 'stale';
     await deliveries.markError(delivery.id, reason, true, clock.now());
     logger.warn({ deliveryId: delivery.id, kind: delivery.kind, reason }, 'Email delivery dropped');
     return;
@@ -83,7 +106,7 @@ export async function processEmailJob(job: EmailJob, transport: MailTransport): 
 
   await deliveries.incrementAttempt(delivery.id);
   try {
-    const mail = buildMail(delivery.kind, job.data, reminder);
+    const mail = buildMail(delivery.kind, job.data, reminder, planChange);
     const info = await transport.sendMail({
       from: env.MAIL_FROM,
       to: delivery.recipientEmail,

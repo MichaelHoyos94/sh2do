@@ -91,7 +91,7 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
-         * @description Origen del aviso. Hoy solo se generan `reminder` (STD-16); los de planes llegan con STD-26.
+         * @description Origen del aviso. `reminder` es un recordatorio (STD-16, STD-25); `plan_updated` y `plan_cancelled`, un cambio de fecha, hora o ubicación o la cancelación de un plan (STD-26).
          * @enum {string}
          */
         NotificationKind: "reminder" | "plan_updated" | "plan_cancelled";

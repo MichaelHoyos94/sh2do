@@ -145,7 +145,124 @@ async function deliverReminder(due: DueReminder): Promise<Outcome> {
   });
 }
 
+/** El evento de cambio tal como lo guarda `plans` (R-03); las fechas viajan en ISO. */
+export interface PlanChangeData {
+  id: number;
+  planId: number;
+  eventType: 'updated' | 'cancelled';
+  changedFields: string[];
+  before: Record<string, string | null>;
+  after: Record<string, string | null>;
+}
+
+/** Frases del aviso en la zona del destinatario (R-04). */
+function planChangeBody(event: PlanChangeData, timezone: string) {
+  const at = (iso: string | null) => formatLocalDateTime(new Date(iso!), timezone);
+  if (event.eventType === 'cancelled') {
+    const { date, time } = at(event.before.startsAtUtc!);
+    return `Se canceló. Iba a empezar el ${date} a las ${time}.`;
+  }
+  const parts: string[] = [];
+  if (event.changedFields.some((f) => f === 'startDate' || f === 'startTime')) {
+    const { date, time } = at(event.after.startsAtUtc!);
+    parts.push(`Ahora empieza el ${date} a las ${time}.`);
+  }
+  if (event.changedFields.includes('locationText')) {
+    parts.push(
+      event.after.locationText
+        ? `Nueva ubicación: ${event.after.locationText}.`
+        : 'Ya no tiene ubicación.',
+    );
+  }
+  return parts.join(' ');
+}
+
 export const notificationsService = {
+  /**
+   * Un aviso y un correo por destinatario, en la transacción del cambio (STD-26 R-04, R-05).
+   * No mira `emailRemindersEnabled`. Devuelve los jobs para encolarlos tras el commit.
+   */
+  async notifyPlanChange(
+    tx: Db,
+    {
+      event,
+      planTitle,
+      recipientIds,
+    }: { event: PlanChangeData; planTitle: string; recipientIds: number[] },
+  ): Promise<SendEmailJob[]> {
+    const kind = event.eventType === 'cancelled' ? 'plan_cancelled' : 'plan_updated';
+    const jobs: SendEmailJob[] = [];
+    for (const user of await usersService.getRecipients(recipientIds, tx)) {
+      const notification = await notificationsRepository.create(tx, {
+        userId: user.id,
+        planId: event.planId,
+        planChangeEventId: event.id,
+        kind,
+        title: planTitle,
+        body: planChangeBody(event, user.timezone),
+        metadata: {
+          planId: event.planId,
+          eventId: event.id,
+          changedFields: event.changedFields,
+          before: event.before,
+          after: event.after,
+        },
+        eventKey: `plan-change:${event.id}:${user.id}`,
+      });
+      const delivery = await deliveries.create(
+        {
+          userId: user.id,
+          kind,
+          recipientEmail: user.email,
+          dedupeKey: `${kind}:${notification.id}`,
+          notificationId: notification.id,
+        },
+        tx,
+      );
+      jobs.push({ deliveryId: delivery.id, displayName: user.displayName });
+    }
+    return jobs;
+  },
+
+  /** Tras el commit: si encolar falla, el envío sigue `queued` y la reconciliación lo reencola. */
+  async enqueueEmails(jobs: SendEmailJob[]) {
+    for (const job of jobs) {
+      try {
+        await enqueueSendEmail(job);
+      } catch (err) {
+        logger.error(
+          { deliveryId: job.deliveryId, err: err instanceof Error ? err.message : String(err) },
+          'Plan change email enqueue failed',
+        );
+      }
+    }
+  },
+
+  /** Datos del correo de cambio o cancelación en la zona actual del destinatario, o `null` si la notificación ya no existe. */
+  async getPlanChangeEmail(notificationId: number) {
+    const notification = await notificationsRepository.findById(notificationId);
+    if (!notification) return null;
+    const meta = notification.metadata as unknown as Omit<
+      PlanChangeData,
+      'id' | 'planId' | 'eventType'
+    > & {
+      planId: number;
+    };
+    const timezone = (await usersService.getTimezone(notification.userId))!; // FK con CASCADE
+    const at = (iso: string | null) => formatLocalDateTime(new Date(iso!), timezone);
+    const scheduleChanged = meta.changedFields.some((f) => f === 'startDate' || f === 'startTime');
+    return {
+      cancelled: notification.kind === 'plan_cancelled',
+      title: notification.title,
+      planId: meta.planId,
+      before: meta.before.startsAtUtc ? at(meta.before.startsAtUtc) : null,
+      after: scheduleChanged ? at(meta.after.startsAtUtc) : null,
+      location: meta.changedFields.includes('locationText')
+        ? { before: meta.before.locationText ?? null, after: meta.after.locationText ?? null }
+        : null,
+    };
+  },
+
   /** Procesa los recordatorios vencidos. Un fallo no detiene el resto del ciclo: se registra. */
   async dispatchDueReminders() {
     const summary = { sent: 0, cancelled: 0, failed: 0 };
