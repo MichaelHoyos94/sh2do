@@ -1,6 +1,6 @@
 import type { RequestHandler } from 'express';
 import type { ListParticipantsQuery } from '../participation/participation.schemas.js';
-import type { ListMyPlansQuery } from './plans.schemas.js';
+import type { ListMyPlansQuery, ListPlanHistoryQuery } from './plans.schemas.js';
 import { plansService } from './plans.service.js';
 
 export const createPlan: RequestHandler = async (req, res) => {
@@ -15,6 +15,12 @@ export const getPlan: RequestHandler = async (req, res) => {
 
 export const listMyPlans: RequestHandler = async (req, res) => {
   res.json(await plansService.listMine(req.user!.id, req.query as unknown as ListMyPlansQuery));
+};
+
+export const listPlanHistory: RequestHandler = async (req, res) => {
+  res.json(
+    await plansService.listHistory(req.user!.id, req.query as unknown as ListPlanHistoryQuery),
+  );
 };
 
 export const updatePlan: RequestHandler = async (req, res) => {

@@ -21,7 +21,9 @@ import {
   planState,
   toMyPlanItemDto,
   toPlanDto,
+  toPlanHistoryItemDto,
   type ListMyPlansQuery,
+  type ListPlanHistoryQuery,
   toSharedPlanDto,
   type CreatePlanInput,
   type UpdatePlanInput,
@@ -77,6 +79,18 @@ async function requireOwned(userId: number, planId: number, tx?: Db) {
     : await plansRepository.findOwned(planId, userId);
   if (!plan) throw notFound();
   return plan;
+}
+
+/** Posición del cursor de las listas: debe ser uno de mis planes `going`, o 422 en `cursor`. */
+async function cursorPosition(ids: number[], cursor: number | undefined) {
+  if (cursor === undefined) return undefined;
+  const plan = ids.includes(cursor) ? await plansRepository.findById(cursor) : null;
+  if (!plan) {
+    throw new AppError('VALIDATION_ERROR', 'Revisa los campos marcados.', {
+      errors: [{ field: 'cursor', message: 'El cursor no es válido.' }],
+    });
+  }
+  return { startsAtUtc: plan.startsAtUtc, id: plan.id };
 }
 
 export const plansService = {
@@ -137,18 +151,7 @@ export const plansService = {
   /** Mis planes próximos (R-01–R-04): los ids `going` los da `participation`. */
   async listMine(userId: number, query: ListMyPlansQuery) {
     const ids = await participationService.goingPlanIds(userId);
-    let after: { startsAtUtc: Date; id: number } | undefined;
-    if (query.cursor !== undefined) {
-      const cursorPlan = ids.includes(query.cursor)
-        ? await plansRepository.findById(query.cursor)
-        : null;
-      if (!cursorPlan) {
-        throw new AppError('VALIDATION_ERROR', 'Revisa los campos marcados.', {
-          errors: [{ field: 'cursor', message: 'El cursor no es válido.' }],
-        });
-      }
-      after = { startsAtUtc: cursorPlan.startsAtUtc, id: cursorPlan.id };
-    }
+    const after = await cursorPosition(ids, query.cursor);
     // Se pide una fila de más para saber si hay otra página.
     const rows = await plansRepository.listUpcoming({
       ids,
@@ -162,6 +165,20 @@ export const plansService = {
     const page = hasMore ? rows.slice(0, query.limit) : rows;
     return {
       items: page.map((p) => toMyPlanItemDto(p, p.createdByUserId === userId)),
+      nextCursor: hasMore ? String(page[page.length - 1]!.id) : null,
+    };
+  },
+
+  /** Historial (STD-27): mis planes `going` cancelados o ya iniciados, del más reciente al más antiguo. */
+  async listHistory(userId: number, query: ListPlanHistoryQuery) {
+    const ids = await participationService.goingPlanIds(userId);
+    const after = await cursorPosition(ids, query.cursor);
+    const now = clock.now();
+    const rows = await plansRepository.listHistory({ ids, now, after, take: query.limit + 1 });
+    const hasMore = rows.length > query.limit;
+    const page = hasMore ? rows.slice(0, query.limit) : rows;
+    return {
+      items: page.map((p) => toPlanHistoryItemDto(p, p.createdByUserId === userId, now)),
       nextCursor: hasMore ? String(page[page.length - 1]!.id) : null,
     };
   },

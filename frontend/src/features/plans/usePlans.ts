@@ -12,6 +12,7 @@ import {
   getSharedPlan,
   listMyPlans,
   listParticipants,
+  listPlanHistory,
   putMyRsvp,
   regenerateShareLink,
   revokeShareLink,
@@ -135,6 +136,15 @@ export const useMyPlans = (role: MyPlansRole) =>
   useInfiniteQuery({
     queryKey: [...LIST_KEY, role],
     queryFn: ({ pageParam }) => listMyPlans(role, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+
+/** Cuelga de LIST_KEY: crear, editar y cancelar ya lo invalidan. */
+export const usePlanHistory = () =>
+  useInfiniteQuery({
+    queryKey: [...LIST_KEY, 'history'],
+    queryFn: ({ pageParam }) => listPlanHistory(pageParam),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
   });

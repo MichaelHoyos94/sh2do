@@ -11,6 +11,7 @@ import {
   getPlan,
   listMyPlans,
   listParticipants,
+  listPlanHistory,
   setMyReminders,
   updatePlan,
 } from './plans.controller.js';
@@ -19,6 +20,7 @@ import { shareLinksRoutes } from '../share-links/share-links.routes.js';
 import {
   createPlanSchema,
   listMyPlansQuerySchema,
+  listPlanHistoryQuerySchema,
   planIdParamSchema,
   updatePlanSchema,
 } from './plans.schemas.js';
@@ -37,6 +39,7 @@ export const plansRoutes = Router();
 plansRoutes.use(requireAuth);
 plansRoutes.post('/', requireVerifiedEmail, validateBody(createPlanSchema), createPlan);
 plansRoutes.get('/', validateQuery(listMyPlansQuerySchema), listMyPlans);
+plansRoutes.get('/history', validateQuery(listPlanHistoryQuerySchema), listPlanHistory);
 plansRoutes.get('/:planId', validatePlanId, getPlan);
 plansRoutes.patch('/:planId', validatePlanId, validateBody(updatePlanSchema), updatePlan);
 plansRoutes.post('/:planId/cancel', validatePlanId, cancelPlan);

@@ -79,10 +79,7 @@ export function toSharedPlanDto(plan: Plan, now: Date, withDetails: boolean) {
 const cursorMessage = 'El cursor no es válido.';
 const limitMessage = 'El límite debe ser un entero entre 1 y 100.';
 
-export const listMyPlansQuerySchema = z.strictObject({
-  role: z
-    .enum(['all', 'created', 'attending'], { error: 'Elige «all», «created» o «attending».' })
-    .default('all'),
+const pagination = {
   cursor: z
     .string()
     .regex(/^[1-9]\d{0,9}$/, cursorMessage)
@@ -95,8 +92,18 @@ export const listMyPlansQuerySchema = z.strictObject({
     .transform(Number)
     .pipe(z.number().min(1, limitMessage).max(100, limitMessage))
     .default(20),
+};
+
+export const listMyPlansQuerySchema = z.strictObject({
+  role: z
+    .enum(['all', 'created', 'attending'], { error: 'Elige «all», «created» o «attending».' })
+    .default('all'),
+  ...pagination,
 });
 export type ListMyPlansQuery = z.output<typeof listMyPlansQuerySchema>;
+
+export const listPlanHistoryQuerySchema = z.strictObject(pagination);
+export type ListPlanHistoryQuery = z.output<typeof listPlanHistoryQuerySchema>;
 
 export function toMyPlanItemDto(plan: Plan, isCreator: boolean) {
   return {
@@ -108,6 +115,13 @@ export function toMyPlanItemDto(plan: Plan, isCreator: boolean) {
     startsAt: plan.startsAtUtc.toISOString(),
     locationText: plan.locationText,
     isCreator,
+  };
+}
+
+export function toPlanHistoryItemDto(plan: Plan, isCreator: boolean, now: Date) {
+  return {
+    ...toMyPlanItemDto(plan, isCreator),
+    state: planState(plan, now) as 'cancelled' | 'finished',
   };
 }
 
