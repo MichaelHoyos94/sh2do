@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { TaskRemindersSection } from '@/features/reminders/TaskRemindersSection';
-import { formatInstant, formatSchedule } from './format';
+import { formatDate, formatInstant, formatRecurrence, formatSchedule } from './format';
 import { TaskBadges } from './TaskBadges';
 import { TaskTags } from './TaskTags';
 import { TaskNotFound } from './TaskNotFound';
@@ -35,6 +35,7 @@ export function TaskDetailPage() {
     );
   }
   const task = query.data;
+  const { recurrence } = task;
 
   return (
     <div className="space-y-6">
@@ -47,15 +48,17 @@ export function TaskDetailPage() {
       <Card className="space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <PageTitle className="break-words">{task.title}</PageTitle>
-          <Button asChild variant="outline">
-            <Link to={`/tasks/${task.id}/edit`}>Editar</Link>
-          </Button>
+          {!recurrence && (
+            <Button asChild variant="outline">
+              <Link to={`/tasks/${task.id}/edit`}>Editar</Link>
+            </Button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <TaskBadges task={task} />
         </div>
         <TaskTags tags={task.tags} />
-        <TaskStatusPicker task={task} />
+        {!recurrence && <TaskStatusPicker task={task} />}
         <dl className="grid gap-4 sm:grid-cols-[10rem_1fr]">
           <Detail term="Descripción">
             {task.description ? (
@@ -64,12 +67,38 @@ export function TaskDetailPage() {
               <span className="text-muted-foreground">Sin descripción</span>
             )}
           </Detail>
-          <Detail term="Fecha y hora">{formatSchedule(task)}</Detail>
+          <Detail
+            term={
+              recurrence
+                ? recurrence.nextDates.length
+                  ? 'Próxima vez'
+                  : 'Última vez'
+                : 'Fecha y hora'
+            }
+          >
+            {formatSchedule(task)}
+          </Detail>
+          {recurrence && (
+            <>
+              <Detail term="Repetición">{formatRecurrence(recurrence)}</Detail>
+              <Detail term="Próximas fechas">
+                {recurrence.nextDates.length > 0 ? (
+                  <ul className="space-y-1">
+                    {recurrence.nextDates.map((date) => (
+                      <li key={date}>{formatDate(date)}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <span className="text-muted-foreground">La serie ya terminó</span>
+                )}
+              </Detail>
+            </>
+          )}
           <Detail term="Zona horaria">{task.timezone}</Detail>
           <Detail term="Creado">{formatInstant(task.createdAt, timezone)}</Detail>
           <Detail term="Última edición">{formatInstant(task.updatedAt, timezone)}</Detail>
         </dl>
-        <TaskRemindersSection task={task} />
+        {!recurrence && <TaskRemindersSection task={task} />}
       </Card>
     </div>
   );

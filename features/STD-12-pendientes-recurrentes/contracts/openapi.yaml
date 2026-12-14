@@ -1,0 +1,496 @@
+openapi: 3.1.0
+info:
+  title: Sh2do API — STD-12 Crear pendientes recurrentes
+  version: 1.0.0
+  description: |
+    Amplía los pendientes de STD-8, STD-9, STD-11 y STD-15:
+    - `POST /tasks` acepta `recurrence` para crear un pendiente que se repite cada día, cada semana o
+      cada mes (D-02, D-03, D-04).
+    - El esquema `Task` incluye `recurrence`. **Sustituye** al `Task` de STD-11 en todas las respuestas
+      que lo devuelven, incluida `PUT /tasks/{taskId}/status` de STD-9.
+    - En un pendiente recurrente, `scheduledDate`, `scheduledTime` y `status` son los de su **ocurrencia
+      actual**: la primera con fecha igual o posterior a hoy (en la zona del usuario) o, si la serie ya
+      terminó, la última.
+    - Editar un recurrente, cambiar su estado o fijar sus recordatorios responde `409 TASK_IS_RECURRING`
+      (llegará con STD-13 y STD-14).
+
+    Todas las rutas requieren sesión (Bearer). Un pendiente ajeno o inexistente responde `404`.
+
+    **Errores**: `application/problem+json` (RFC 9457) con `code` estable; `title`, `detail` y `message` en español.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: tasks
+
+security:
+  - bearerAuth: []
+
+paths:
+  /tasks:
+    get:
+      tags: [tasks]
+      operationId: listTasks
+      summary: Listar mis pendientes, con filtros opcionales
+      description: |
+        Igual que en STD-11 (orden, paginación y filtros), con un cambio en `status`: un pendiente
+        coincide si **alguna** de sus ocurrencias tiene uno de los estados pedidos. En un pendiente simple
+        (una sola ocurrencia) es lo mismo que antes.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          description: Valor de `nextCursor` de la página anterior, con los mismos filtros. Opaco para el cliente.
+          schema: { type: string, maxLength: 32 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: status
+          in: query
+          required: false
+          style: form
+          explode: false
+          description: Estados separados por comas. Un valor vacío o desconocido → `422` en `status`.
+          schema:
+            type: array
+            minItems: 1
+            items: { $ref: '#/components/schemas/TaskStatus' }
+        - name: priority
+          in: query
+          required: false
+          style: form
+          explode: false
+          description: Prioridades separadas por comas. Un valor vacío o desconocido → `422` en `priority`.
+          schema:
+            type: array
+            minItems: 1
+            items: { $ref: '#/components/schemas/TaskPriority' }
+        - name: tagIds
+          in: query
+          required: false
+          style: form
+          explode: false
+          description: |
+            Ids de etiquetas separados por comas; el pendiente debe tener **al menos una**.
+            Entre 1 y 20 ids enteros positivos; si no → `422` en `tagIds`.
+          schema:
+            type: array
+            minItems: 1
+            maxItems: 20
+            items: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Una página de pendientes que cumplen los filtros.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TaskPage' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+    post:
+      tags: [tasks]
+      operationId: createTask
+      summary: Crear un pendiente, simple o recurrente
+      description: |
+        Empieza con estado `pending`. Sin `priority`, queda en `medium`. Sin `tagIds`, sin etiquetas.
+
+        **Con `recurrence`** (pendiente recurrente):
+        - `scheduledDate` es la **fecha de inicio** y es obligatoria. No puede ser anterior a hoy en la zona
+          del usuario.
+        - `scheduledTime` (opcional) es la hora de todas las ocurrencias.
+        - Las ocurrencias caen según la frecuencia:
+          - `daily`: cada día;
+          - `weekly`: cada semana, el mismo día de la semana que el inicio (D-03);
+          - `monthly`: cada mes, el mismo día que el inicio; si el mes no tiene ese día, el último día del
+            mes, y en los meses que lo tienen vuelve al día original (D-04).
+        - `endsBefore` es exclusivo: no hay ninguna ocurrencia en esa fecha ni después. Sin `endsBefore`, la
+          serie no tiene fin (D-02).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTaskRequest' }
+            examples:
+              simple:
+                summary: Pendiente simple
+                value: { title: Comprar pan, scheduledDate: '2026-12-20' }
+              monthly:
+                summary: Pagar la renta, todos los 5 del mes
+                value:
+                  title: Pagar la renta
+                  scheduledDate: '2027-01-05'
+                  scheduledTime: '09:00'
+                  recurrence: { frequency: monthly }
+              dailyWithEnd:
+                summary: Ejercicio diario hasta el 1 de marzo (excluido)
+                value:
+                  title: Ejercicio matutino
+                  scheduledDate: '2026-12-14'
+                  scheduledTime: '06:30'
+                  recurrence: { frequency: daily, endsBefore: '2027-03-01' }
+      responses:
+        '201':
+          description: Pendiente creado.
+          headers:
+            Location:
+              description: '`/api/v1/tasks/{id}`'
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [tasks]
+      operationId: getTask
+      summary: Consultar un pendiente
+      responses:
+        '200':
+          description: El pendiente.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [tasks]
+      operationId: updateTask
+      summary: Editar un pendiente simple
+      description: |
+        Igual que en STD-11 para los pendientes simples. El body no admite `recurrence` (`422`).
+        Un pendiente recurrente → `409 TASK_IS_RECURRING` (la edición de series es de STD-14).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTaskRequest' }
+      responses:
+        '200':
+          description: Pendiente actualizado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/TaskIsRecurring' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+
+  /tasks/{taskId}/status:
+    parameters:
+      - $ref: '#/components/parameters/TaskId'
+    put:
+      tags: [tasks]
+      operationId: setTaskStatus
+      summary: Cambiar el estado de un pendiente simple
+      description: |
+        Sin cambios respecto a STD-9 (body y demás respuestas), salvo que responde con el `Task` de este
+        contrato y que un pendiente recurrente → `409 TASK_IS_RECURRING` (el estado por ocurrencia es de STD-13).
+      responses:
+        '200':
+          description: El pendiente con su nuevo estado.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Task' }
+        '409': { $ref: '#/components/responses/TaskIsRecurring' }
+
+  /tasks/{taskId}/reminders:
+    parameters:
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [tasks]
+      operationId: getTaskReminders
+      summary: Consultar los recordatorios de un pendiente
+      description: |
+        Sin cambios respecto a STD-15. Un pendiente recurrente responde `200` con `items` vacío
+        (los recordatorios de una serie llegarán en otra feature).
+      responses:
+        '200':
+          description: Igual que en STD-15.
+    put:
+      tags: [tasks]
+      operationId: setTaskReminders
+      summary: Fijar los recordatorios de un pendiente simple
+      description: |
+        Sin cambios respecto a STD-15 (body y demás respuestas), salvo que un pendiente recurrente →
+        `409 TASK_IS_RECURRING`, aunque el body sea `[]`.
+      responses:
+        '409': { $ref: '#/components/responses/TaskIsRecurring' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      description: Un id que no sea un entero positivo responde `404` (antes de validar el body).
+      schema: { type: integer, minimum: 1 }
+
+  responses:
+    BadRequest:
+      description: JSON mal formado o cuerpo demasiado grande (`VALIDATION_ERROR`, sin lista de campos).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthenticated:
+      description: Sin sesión o con un access token inválido o vencido (`UNAUTHENTICATED`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: El pendiente no existe o es de otro usuario (`NOT_FOUND`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/not-found
+            title: No encontrado
+            status: 404
+            detail: Este pendiente no existe.
+            code: NOT_FOUND
+    TaskIsRecurring:
+      description: La acción no está disponible para un pendiente recurrente (`TASK_IS_RECURRING`).
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/task-is-recurring
+            title: Pendiente recurrente
+            status: 409
+            detail: Esta acción no está disponible para pendientes recurrentes.
+            code: TASK_IS_RECURRING
+    ValidationError:
+      description: |
+        Datos inválidos (`VALIDATION_ERROR`), con un error por campo. Errores nuevos de STD-12:
+        - `scheduledDate`: "Una serie necesita fecha de inicio." · "La fecha de inicio no puede ser anterior a hoy."
+        - `recurrence.frequency`: "Elige una repetición válida."
+        - `recurrence.endsBefore`: formato o fecha inexistente (mismos mensajes que `scheduledDate`) ·
+          "La fecha de fin debe ser posterior a la de inicio."
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: https://sh2do.app/problems/validation-error
+            title: Datos inválidos
+            status: 422
+            detail: Revisa los campos marcados.
+            code: VALIDATION_ERROR
+            errors:
+              - field: recurrence.endsBefore
+                message: La fecha de fin debe ser posterior a la de inicio.
+
+  schemas:
+    TaskStatus:
+      type: string
+      enum: [pending, in_progress, completed]
+      description: '`pendiente`, `en progreso`, `completado`.'
+
+    TaskPriority:
+      type: string
+      enum: [low, medium, high]
+      description: '`baja`, `media`, `alta`.'
+
+    RecurrenceFrequency:
+      type: string
+      enum: [daily, weekly, monthly]
+      description: '`cada día`, `cada semana`, `cada mes`.'
+
+    LocalDate:
+      type: string
+      format: date
+      pattern: '^\d{4}-\d{2}-\d{2}$'
+      description: Fecha local `YYYY-MM-DD`; debe ser una fecha de calendario válida.
+      examples: ['2026-11-28']
+
+    LocalTime:
+      type: string
+      pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+      description: Hora local `HH:mm` (24 h).
+      examples: ['18:30']
+
+    TaskTag:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer }
+        name: { type: string, maxLength: 60 }
+
+    TaskRecurrence:
+      type: object
+      additionalProperties: false
+      required: [frequency, startsOn, endsBefore, nextDates]
+      properties:
+        frequency: { $ref: '#/components/schemas/RecurrenceFrequency' }
+        startsOn:
+          $ref: '#/components/schemas/LocalDate'
+          description: Fecha de la primera ocurrencia.
+        endsBefore:
+          description: Fecha de fin, exclusiva. `null` si la serie no tiene fin.
+          oneOf:
+            - { $ref: '#/components/schemas/LocalDate' }
+            - { type: 'null' }
+        nextDates:
+          type: array
+          maxItems: 5
+          description: |
+            Hasta 5 fechas de ocurrencias desde hoy (incluida), en orden. Vacía si la serie ya terminó.
+          items: { $ref: '#/components/schemas/LocalDate' }
+
+    Task:
+      type: object
+      additionalProperties: false
+      required:
+        [id, title, description, status, priority, tags, scheduledDate, scheduledTime, timezone, recurrence, createdAt, updatedAt]
+      properties:
+        id: { type: integer }
+        title: { type: string, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+          description: En un recurrente, el de la ocurrencia actual.
+        priority: { $ref: '#/components/schemas/TaskPriority' }
+        tags:
+          type: array
+          maxItems: 20
+          description: Etiquetas del pendiente, en orden alfabético sin distinguir mayúsculas.
+          items: { $ref: '#/components/schemas/TaskTag' }
+        scheduledDate:
+          description: En un recurrente, la fecha de la ocurrencia actual (nunca `null`).
+          oneOf:
+            - { $ref: '#/components/schemas/LocalDate' }
+            - { type: 'null' }
+        scheduledTime:
+          description: En un recurrente, la hora de todas sus ocurrencias.
+          oneOf:
+            - { $ref: '#/components/schemas/LocalTime' }
+            - { type: 'null' }
+        timezone:
+          type: string
+          description: Zona IANA en la que están la fecha y la hora (la del usuario al crearlo).
+          examples: ['America/Bogota']
+        recurrence:
+          description: '`null` en un pendiente simple.'
+          oneOf:
+            - { $ref: '#/components/schemas/TaskRecurrence' }
+            - { type: 'null' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    TaskPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Task' }
+        nextCursor:
+          type: [string, 'null']
+          description: '`null` si no hay más páginas.'
+
+    TagIds:
+      type: array
+      maxItems: 20
+      uniqueItems: true
+      items: { type: integer, minimum: 1 }
+      description: Ids de etiquetas **propias**, sin repetir, como máximo 20 (mismas reglas que en STD-11).
+
+    RecurrenceRequest:
+      type: object
+      additionalProperties: false
+      required: [frequency]
+      properties:
+        frequency: { $ref: '#/components/schemas/RecurrenceFrequency' }
+        endsBefore:
+          description: Opcional. Exclusiva y posterior a la fecha de inicio (`scheduledDate`).
+          oneOf:
+            - { $ref: '#/components/schemas/LocalDate' }
+            - { type: 'null' }
+
+    CreateTaskRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Se recorta. Vacío tras recortar → `422`.
+        description:
+          type: [string, 'null']
+          maxLength: 5000
+          description: Se recorta. Vacía tras recortar se guarda como `null`.
+        scheduledDate:
+          description: Con `recurrence`, es la fecha de inicio y es obligatoria (no anterior a hoy).
+          oneOf:
+            - { $ref: '#/components/schemas/LocalDate' }
+            - { type: 'null' }
+        scheduledTime:
+          description: Solo con `scheduledDate`; sin fecha → `422` en `scheduledTime`.
+          oneOf:
+            - { $ref: '#/components/schemas/LocalTime' }
+            - { type: 'null' }
+        priority:
+          $ref: '#/components/schemas/TaskPriority'
+          description: Por defecto `medium`.
+        tagIds: { $ref: '#/components/schemas/TagIds' }
+        recurrence:
+          description: Ausente o `null` → pendiente simple.
+          oneOf:
+            - { $ref: '#/components/schemas/RecurrenceRequest' }
+            - { type: 'null' }
+
+    UpdateTaskRequest:
+      type: object
+      additionalProperties: false
+      description: Igual que en STD-11. No admite `recurrence`.
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'], maxLength: 5000 }
+        scheduledDate:
+          oneOf:
+            - { $ref: '#/components/schemas/LocalDate' }
+            - { type: 'null' }
+        scheduledTime:
+          oneOf:
+            - { $ref: '#/components/schemas/LocalTime' }
+            - { type: 'null' }
+        priority: { $ref: '#/components/schemas/TaskPriority' }
+        tagIds: { $ref: '#/components/schemas/TagIds' }
+
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code:
+          type: string
+          enum:
+            - VALIDATION_ERROR
+            - UNAUTHENTICATED
+            - NOT_FOUND
+            - TASK_NOT_SCHEDULED
+            - TASK_IS_RECURRING
+            - INTERNAL_ERROR
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }

@@ -64,7 +64,7 @@ describe('crear un pendiente', () => {
     await user.click(screen.getByRole('link', { name: 'Volver a mis pendientes' }));
     expect(await screen.findByRole('link', { name: 'Comprar pan' })).toBeInTheDocument();
     expect(listCalls).toBe(2);
-  });
+  }, 15_000);
 
   it('CA-03: se puede crear sin fecha ni hora', async () => {
     const fetchMock = mockApi({

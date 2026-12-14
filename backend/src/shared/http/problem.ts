@@ -14,6 +14,7 @@ export type ProblemCode =
   | 'NOT_FOUND'
   | 'TAG_NAME_TAKEN'
   | 'TASK_NOT_SCHEDULED'
+  | 'TASK_IS_RECURRING'
   | 'PLAN_CANCELLED'
   | 'PLAN_FINISHED'
   | 'SHARE_LINK_EXISTS'
@@ -36,6 +37,7 @@ const DEFAULTS: Record<ProblemCode, { status: number; title: string }> = {
   NOT_FOUND: { status: 404, title: 'No encontrado' },
   TAG_NAME_TAKEN: { status: 409, title: 'Etiqueta repetida' },
   TASK_NOT_SCHEDULED: { status: 409, title: 'Pendiente sin fecha y hora' },
+  TASK_IS_RECURRING: { status: 409, title: 'Pendiente recurrente' },
   PLAN_CANCELLED: { status: 409, title: 'Plan cancelado' },
   PLAN_FINISHED: { status: 409, title: 'Plan finalizado' },
   SHARE_LINK_EXISTS: { status: 409, title: 'Enlace ya creado' },

@@ -204,6 +204,7 @@ describe('GET /tasks/:taskId', () => {
         'description',
         'id',
         'priority',
+        'recurrence',
         'scheduledDate',
         'scheduledTime',
         'status',

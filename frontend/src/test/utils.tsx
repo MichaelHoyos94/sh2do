@@ -108,6 +108,7 @@ export const makeTask = (overrides: Partial<Task> = {}): Task => ({
   scheduledDate: null,
   scheduledTime: null,
   timezone: 'UTC',
+  recurrence: null,
   createdAt: '2026-11-20T10:00:00.000Z',
   updatedAt: '2026-11-20T10:00:00.000Z',
   ...overrides,

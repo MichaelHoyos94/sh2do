@@ -26,6 +26,7 @@ describe('tasksService when a tag disappears between validation and write', () =
   });
 
   it('CA-04: update answers the tagIds 422 on P2003', async () => {
+    vi.spyOn(usersService, 'getTimezone').mockResolvedValue('America/Bogota');
     vi.spyOn(tagsService, 'findOwnedIds').mockResolvedValue([5]);
     vi.spyOn(tasksRepository, 'findOwned').mockResolvedValue({
       id: 1,

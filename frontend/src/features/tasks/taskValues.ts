@@ -1,4 +1,4 @@
-import type { Task, TaskPriority, UpdateTaskRequest } from '@/api/types';
+import type { CreateTaskRequest, Task, TaskPriority, UpdateTaskRequest } from '@/api/types';
 
 /** Valores ya normalizados (recortados, `null` en lo vacío) que el formulario entrega a la página. */
 export type TaskValues = {
@@ -8,6 +8,8 @@ export type TaskValues = {
   scheduledTime: string | null;
   priority: TaskPriority;
   tagIds: number[];
+  /** Solo al crear; ausente = pendiente simple. */
+  recurrence?: CreateTaskRequest['recurrence'];
 };
 
 export const TITLE_MAX = 200;
