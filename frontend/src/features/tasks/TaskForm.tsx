@@ -7,9 +7,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { ErrorSummary } from '@/features/auth/ErrorSummary';
 import { FormField } from '@/features/auth/FormField';
 import { splitError, useFocusFirstError, type FieldErrors } from '@/features/auth/formErrors';
-import type { Task, TaskPriority } from '@/api/types';
+import type { RecurrenceFrequency, Task, TaskPriority } from '@/api/types';
 import { useTags } from '@/features/tags/useTags';
-import { PRIORITY_LABELS } from './format';
+import { FREQUENCY_LABELS, PRIORITY_LABELS, recurrenceHint } from './format';
 import { DESCRIPTION_MAX, TAGS_MAX, TITLE_MAX, type TaskValues } from './taskValues';
 
 const LABELS = {
@@ -19,8 +19,11 @@ const LABELS = {
   scheduledTime: 'Hora',
   priority: 'Prioridad',
   tagIds: 'Etiquetas',
+  'recurrence.frequency': 'Repetir',
+  'recurrence.endsBefore': 'Fecha de fin',
 };
 const PRIORITIES = Object.entries(PRIORITY_LABELS) as [TaskPriority, string][];
+const FREQUENCIES = Object.entries(FREQUENCY_LABELS) as [RecurrenceFrequency, string][];
 const FIELDS = Object.keys(LABELS);
 
 type Props = {
@@ -33,6 +36,8 @@ type Props = {
   footer?: ReactNode;
   /** El pendiente tiene recordatorios: quitar la fecha u hora los quita (R-17). */
   hasReminders?: boolean;
+  /** Solo el alta ofrece "Repetir"; convertir un pendiente existente no es posible. */
+  allowRecurrence?: boolean;
 };
 
 /** Formulario compartido por crear y editar. La validación es solo de experiencia: la que vale es la del servidor. */
@@ -44,6 +49,7 @@ export function TaskForm({
   onSubmit,
   footer,
   hasReminders,
+  allowRecurrence,
 }: Props) {
   const [title, setTitle] = useState(initial?.title ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -51,6 +57,8 @@ export function TaskForm({
   const [time, setTime] = useState(initial?.scheduledTime ?? '');
   const [priority, setPriority] = useState<TaskPriority>(initial?.priority ?? 'medium');
   const [tagIds, setTagIds] = useState<number[]>(initial?.tags.map((tag) => tag.id) ?? []);
+  const [frequency, setFrequency] = useState<RecurrenceFrequency | null>(null);
+  const [endsBefore, setEndsBefore] = useState('');
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
 
   const server = useMemo(() => (error ? splitError(error, FIELDS) : null), [error]);
@@ -79,6 +87,13 @@ export function TaskForm({
     const dateInput = event.currentTarget.elements.namedItem('scheduledDate') as HTMLInputElement;
     if (dateInput.validity.badInput)
       next.scheduledDate = 'Escribe una fecha válida o déjala vacía.';
+    if (frequency && !date && !dateInput.validity.badInput)
+      next.scheduledDate = 'Una serie necesita fecha de inicio.';
+    const endInput = event.currentTarget.elements.namedItem(
+      'recurrence.endsBefore',
+    ) as HTMLInputElement | null;
+    if (frequency && endInput?.validity.badInput)
+      next['recurrence.endsBefore'] = 'Escribe una fecha válida o déjala vacía.';
     const cleanTitle = title.trim();
     if (!cleanTitle) next.title = 'El título es obligatorio.';
     else if (cleanTitle.length > TITLE_MAX)
@@ -95,6 +110,7 @@ export function TaskForm({
       scheduledTime: date && time ? time : null,
       priority,
       tagIds,
+      recurrence: frequency ? { frequency, endsBefore: endsBefore || null } : undefined,
     });
   }
 
@@ -135,10 +151,13 @@ export function TaskForm({
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField
           id="scheduledDate"
-          label="Fecha (opcional)"
+          label={frequency ? 'Fecha de inicio' : 'Fecha (opcional)'}
           type="date"
           value={date}
           onChange={(e) => onDateChange(e.target.value)}
+          required={!!frequency}
+          min={frequency ? today() : undefined}
+          hint={frequency ? recurrenceHint(frequency, date) : undefined}
           error={errors.scheduledDate}
         />
         <FormField
@@ -157,20 +176,55 @@ export function TaskForm({
           </p>
         )}
       </div>
+      {allowRecurrence && (
+        <>
+          <Fieldset
+            id="recurrence.frequency"
+            legend="Repetir"
+            error={errors['recurrence.frequency']}
+          >
+            <div className="flex flex-wrap gap-x-6 gap-y-2">
+              <RadioOption
+                name="recurrence"
+                label="No se repite"
+                checked={frequency === null}
+                onChange={() => setFrequency(null)}
+              />
+              {FREQUENCIES.map(([value, label]) => (
+                <RadioOption
+                  key={value}
+                  name="recurrence"
+                  label={label}
+                  checked={frequency === value}
+                  onChange={() => setFrequency(value)}
+                />
+              ))}
+            </div>
+          </Fieldset>
+          {frequency && (
+            <FormField
+              id="recurrence.endsBefore"
+              label="Fecha de fin (opcional)"
+              type="date"
+              value={endsBefore}
+              min={date ? nextDay(date) : undefined}
+              onChange={(e) => setEndsBefore(e.target.value)}
+              hint="No se repite en esta fecha ni después. Si la dejas vacía, se repite sin fin."
+              error={errors['recurrence.endsBefore']}
+            />
+          )}
+        </>
+      )}
       <Fieldset id="priority" legend="Prioridad" error={errors.priority}>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           {PRIORITIES.map(([value, label]) => (
-            <label key={value} className="flex min-h-11 items-center gap-2">
-              <input
-                type="radio"
-                name="priority"
-                value={value}
-                checked={priority === value}
-                onChange={() => setPriority(value)}
-                className="h-5 w-5"
-              />
-              {label}
-            </label>
+            <RadioOption
+              key={value}
+              name="priority"
+              label={label}
+              checked={priority === value}
+              onChange={() => setPriority(value)}
+            />
           ))}
         </div>
       </Fieldset>
@@ -184,6 +238,27 @@ export function TaskForm({
     </form>
   );
 }
+
+type RadioProps = { name: string; label: string; checked: boolean; onChange: () => void };
+
+function RadioOption({ name, label, checked, onChange }: RadioProps) {
+  return (
+    <label className="flex min-h-11 items-center gap-2">
+      <input type="radio" name={name} checked={checked} onChange={onChange} className="h-5 w-5" />
+      {label}
+    </label>
+  );
+}
+
+/** Hoy en el calendario local del navegador (formato de `<input type="date">`). */
+/** Día siguiente de una fecha local `YYYY-MM-DD`: el fin es exclusivo y posterior al inicio. */
+const nextDay = (local: string) => {
+  const d = new Date(`${local}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+};
+
+const today = () => new Date().toLocaleDateString('sv');
 
 type FieldsetProps = { id: string; legend: string; error?: string; children: ReactNode };
 

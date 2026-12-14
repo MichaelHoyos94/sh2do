@@ -57,6 +57,12 @@ enum PlanChangeEventType {
   cancelled
 }
 
+enum RecurrenceFrequency {
+  daily
+  weekly
+  monthly
+}
+
 enum PlanStatus {
   active
   cancelled
@@ -174,15 +180,36 @@ model Task {
   occurrences      TaskOccurrence[]
   taskTags         TaskTag[]
   reminderSettings ReminderSetting[]
+  recurrenceRules  RecurrenceRule[]
 
   @@index([userId], map: "idx_tasks_owner")
   @@map("tasks")
 }
 
+model RecurrenceRule {
+  id                  Int                 @id @default(autoincrement())
+  taskId              Int                 @map("task_id")
+  frequency           RecurrenceFrequency
+  startsOn            DateTime            @map("starts_on") @db.Date
+  endsBefore          DateTime?           @map("ends_before") @db.Date
+  anchorDayOfMonth    Int?                @map("anchor_day_of_month") @db.TinyInt
+  timeOfDay           DateTime?           @map("time_of_day") @db.Time(0)
+  timezone            String              @db.VarChar(64)
+  titleOverride       String?             @map("title_override") @db.VarChar(200)
+  descriptionOverride String?             @map("description_override") @db.Text
+  priorityOverride    TaskPriority?       @map("priority_override")
+  createdAt           DateTime            @default(now()) @map("created_at")
+
+  task        Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  occurrences TaskOccurrence[]
+
+  @@index([taskId, startsOn], map: "idx_rules_task_dates")
+  @@map("recurrence_rules")
+}
+
 model TaskOccurrence {
   id                  Int              @id @default(autoincrement())
   taskId              Int              @map("task_id")
-  // Sin relación hasta que exista recurrence_rules (STD-12 añade la FK con ON DELETE SET NULL).
   recurrenceRuleId    Int?             @map("recurrence_rule_id")
   sequenceNo          Int              @map("sequence_no")
   originalDate        DateTime?        @map("original_date") @db.Date
@@ -200,6 +227,7 @@ model TaskOccurrence {
   updatedAt           DateTime         @updatedAt @map("updated_at")
 
   task               Task                @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  recurrenceRule     RecurrenceRule?     @relation(fields: [recurrenceRuleId], references: [id], onDelete: SetNull)
   reminderSettings   ReminderSetting[]
   scheduledReminders ScheduledReminder[]
   notifications      Notification[]

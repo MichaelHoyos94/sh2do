@@ -63,3 +63,7 @@ export function formatLocalDateTime(instant: Date, zone: string): { date: string
   const local = DateTime.fromJSDate(instant, { zone }).setLocale('es');
   return { date: local.toFormat("d 'de' MMMM 'de' yyyy"), time: local.toFormat('HH:mm') };
 }
+
+/** `YYYY-MM-DD` de "hoy" en la zona dada. */
+export const todayIn = (zone: string, now: Date): string =>
+  DateTime.fromJSDate(now, { zone }).toISODate()!;

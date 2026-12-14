@@ -3,6 +3,7 @@ import type { components as std7 } from './generated/std-7';
 import type { components as std9 } from './generated/std-9';
 import type { components as std10 } from './generated/std-10';
 import type { components as std11 } from './generated/std-11';
+import type { components as std12 } from './generated/std-12';
 import type { components as std15 } from './generated/std-15';
 import type { components as std17 } from './generated/std-17';
 import type { components as std18 } from './generated/std-18';
@@ -24,13 +25,15 @@ export type ResetPasswordRequest = std7['schemas']['ResetPasswordRequest'];
 
 export type SetTaskStatusRequest = std9['schemas']['SetTaskStatusRequest'];
 
-export type Task = std11['schemas']['Task'];
-export type TaskPage = std11['schemas']['TaskPage'];
+export type Task = std12['schemas']['Task'];
+export type TaskRecurrence = std12['schemas']['TaskRecurrence'];
+export type RecurrenceFrequency = std12['schemas']['RecurrenceFrequency'];
+export type TaskPage = std12['schemas']['TaskPage'];
 export type TaskStatus = std11['schemas']['TaskStatus'];
 export type TaskPriority = std11['schemas']['TaskPriority'];
 export type TaskTag = std11['schemas']['TaskTag'];
-export type CreateTaskRequest = std11['schemas']['CreateTaskRequest'];
-export type UpdateTaskRequest = std11['schemas']['UpdateTaskRequest'];
+export type CreateTaskRequest = std12['schemas']['CreateTaskRequest'];
+export type UpdateTaskRequest = std12['schemas']['UpdateTaskRequest'];
 
 export type Tag = std10['schemas']['Tag'];
 export type TagPage = std10['schemas']['TagPage'];

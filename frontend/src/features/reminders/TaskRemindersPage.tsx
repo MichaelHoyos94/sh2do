@@ -4,6 +4,7 @@ import type { Reminder } from '@/api/types';
 import { PageTitle } from '@/components/PageTitle';
 import { Alert } from '@/components/ui/alert';
 import { Card } from '@/components/ui/card';
+import { RecurringNotice } from '@/features/tasks/RecurringNotice';
 import { TaskNotFound } from '@/features/tasks/TaskNotFound';
 import { isTaskNotFound, parseTaskId, useTask } from '@/features/tasks/useTasks';
 import { RemindersForm } from './RemindersForm';
@@ -30,6 +31,7 @@ export function TaskRemindersPage() {
     );
   }
   const task = query.data;
+  if (task.recurrence) return <RecurringNotice taskId={task.id} />;
 
   return (
     <div className="space-y-6">

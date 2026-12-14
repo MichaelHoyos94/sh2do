@@ -15,6 +15,7 @@ export function NewTaskPage() {
       <PageTitle>Nuevo pendiente</PageTitle>
       <Card>
         <TaskForm
+          allowRecurrence
           submitLabel="Crear pendiente"
           pending={create.isPending}
           error={create.error}

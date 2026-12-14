@@ -40,3 +40,14 @@ export const scheduleReminderDispatch = (queue: Pick<Queue, 'upsertJobScheduler'
     { every: DISPATCH_EVERY_MS },
     { name: 'dispatch-reminders', opts: { removeOnComplete: true, removeOnFail: true } },
   );
+
+export const RECURRENCES_QUEUE = 'recurrences';
+const EXTEND_EVERY_MS = 60 * 60 * 1000;
+
+/** Idempotente: el id fijo hace que reiniciar el worker no duplique el extensor de series (R-05). */
+export const scheduleRecurrenceExtension = (queue: Pick<Queue, 'upsertJobScheduler'>) =>
+  queue.upsertJobScheduler(
+    'extend-recurrences',
+    { every: EXTEND_EVERY_MS },
+    { name: 'extend-recurrences', opts: { removeOnComplete: true, removeOnFail: true } },
+  );

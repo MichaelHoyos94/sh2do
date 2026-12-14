@@ -1,6 +1,13 @@
 import { z } from 'zod';
-import type { Prisma } from '../../generated/prisma/client.js';
-import { dateColumnToString, isCalendarDate, timeColumnToString } from '../../shared/time.js';
+import type { Prisma, RecurrenceRule } from '../../generated/prisma/client.js';
+import { dateColumnToString, timeColumnToString } from '../../shared/time.js';
+import {
+  localDate,
+  recurrenceInputSchema,
+  type RecurrenceDto,
+} from '../recurrence/recurrence.schemas.js';
+
+export type TaskRule = Pick<RecurrenceRule, 'frequency' | 'startsOn' | 'endsBefore'>;
 
 export const TITLE_MAX = 200;
 export const DESCRIPTION_MAX = 5000;
@@ -8,7 +15,7 @@ export const DEFAULT_PAGE_SIZE = 20;
 export const MAX_PAGE_SIZE = 100;
 const MAX_INT = 2_147_483_647; // el id es INT en MySQL
 
-/** Pendiente con su ocurrencia 0 (la única que existe hasta STD-12) y los ids de sus etiquetas. */
+/** Pendiente con sus ocurrencias cargadas (la 0 de un simple, o las próximas de una serie) y los ids de sus etiquetas. */
 export type TaskWithOccurrence = Prisma.TaskGetPayload<{
   include: { occurrences: true; taskTags: { select: { tagId: true } } };
 }>;
@@ -27,11 +34,7 @@ const description = z
   .nullable()
   .transform((v) => (v === '' ? null : v));
 
-const scheduledDate = z
-  .string({ error: 'La fecha debe ser texto con formato AAAA-MM-DD.' })
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Escribe la fecha con formato AAAA-MM-DD.')
-  .refine(isCalendarDate, 'Esa fecha no existe en el calendario.')
-  .nullable();
+const scheduledDate = localDate.nullable();
 
 const scheduledTime = z
   .string({ error: 'La hora debe ser texto con formato HH:mm.' })
@@ -77,6 +80,7 @@ export const createTaskSchema = z
     scheduledTime: scheduledTime.optional(),
     priority: priority.optional(),
     tagIds: tagIds.optional(),
+    recurrence: recurrenceInputSchema.nullable().optional(),
   })
   .check((ctx) => {
     if (ctx.value.scheduledTime && !ctx.value.scheduledDate) {
@@ -158,15 +162,27 @@ export interface TaskDto {
   scheduledDate: string | null;
   scheduledTime: string | null;
   timezone: string;
+  recurrence: RecurrenceDto | null;
   createdAt: string;
   updatedAt: string;
 }
 
-/** Aplana la ocurrencia 0 (la API no expone ocurrencias en esta feature). `tags` son las del grupo, ya en orden alfabético. */
-export function toTaskDto(task: TaskWithOccurrence, tags: { id: number; name: string }[]): TaskDto {
+/**
+ * Aplana la ocurrencia actual (la API no expone ocurrencias). En un simple es la 0; en una serie, la
+ * primera con fecha de hoy en adelante o, si ya terminó, la última (R-06). `tags` ya vienen en orden alfabético.
+ */
+export function toTaskDto(
+  task: TaskWithOccurrence,
+  tags: { id: number; name: string }[],
+  rule: TaskRule | undefined,
+  today: string,
+): TaskDto {
   const own = new Set(task.taskTags.map((t) => t.tagId));
-  const occurrence = task.occurrences.find((o) => o.sequenceNo === 0);
-  if (!occurrence) throw new Error(`Task ${task.id} has no occurrence 0`);
+  const upcoming = rule
+    ? task.occurrences.filter((o) => dateColumnToString(o.scheduledDate)! >= today)
+    : [];
+  const occurrence = rule ? (upcoming[0] ?? task.occurrences.at(-1)) : task.occurrences[0];
+  if (!occurrence) throw new Error(`Task ${task.id} has no current occurrence`);
   return {
     id: task.id,
     title: task.title,
@@ -177,6 +193,14 @@ export function toTaskDto(task: TaskWithOccurrence, tags: { id: number; name: st
     scheduledDate: dateColumnToString(occurrence.scheduledDate),
     scheduledTime: timeColumnToString(occurrence.scheduledTime),
     timezone: occurrence.timezone,
+    recurrence: rule
+      ? {
+          frequency: rule.frequency,
+          startsOn: dateColumnToString(rule.startsOn)!,
+          endsBefore: dateColumnToString(rule.endsBefore),
+          nextDates: upcoming.map((o) => dateColumnToString(o.scheduledDate)!),
+        }
+      : null,
     createdAt: task.createdAt.toISOString(),
     updatedAt: task.updatedAt.toISOString(),
   };

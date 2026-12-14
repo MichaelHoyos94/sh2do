@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card';
 import { useTaskReminders } from '@/features/reminders/useReminders';
 import { CancelLink } from './CancelLink';
 import { TaskForm } from './TaskForm';
+import { RecurringNotice } from './RecurringNotice';
 import { TaskNotFound } from './TaskNotFound';
 import { diffTask } from './taskValues';
 import { isTaskNotFound, parseTaskId, useTask, useUpdateTask } from './useTasks';
@@ -33,6 +34,7 @@ export function EditTaskPage() {
     );
   }
   const task = query.data;
+  if (task.recurrence) return <RecurringNotice taskId={task.id} />;
 
   return (
     <div className="space-y-6">

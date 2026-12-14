@@ -2,13 +2,17 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { clock } from '../../shared/clock.js';
 import { runInTransaction, type Db } from '../../shared/db/prisma.js';
 import { AppError } from '../../shared/http/problem.js';
+import { logger } from '../../shared/logger.js';
 import {
   dateColumnToString,
   stringToDateColumn,
   stringToTimeColumn,
   timeColumnToString,
   toUtcInstant,
+  todayIn,
 } from '../../shared/time.js';
+import { datesUntil, horizonEnd, recurrenceService } from '../recurrence/recurrence.service.js';
+import type { RecurrenceRule } from '../../generated/prisma/client.js';
 import { remindersService } from '../reminders/reminders.service.js';
 import type { SetRemindersInput } from '../reminders/reminders.schemas.js';
 import { tagsService } from '../tags/tags.service.js';
@@ -31,6 +35,20 @@ async function getUserTimezone(userId: number) {
   const timezone = await usersService.getTimezone(userId);
   if (!timezone) throw new AppError('UNAUTHENTICATED', 'Inicia sesión para continuar.');
   return timezone;
+}
+
+/** Pendiente recurrente: editarlo, cambiar su estado o ponerle recordatorios llega con STD-13 y STD-14 (R-08). */
+async function isRecurring(taskId: number) {
+  return (await recurrenceService.findByTaskIds([taskId])).has(taskId);
+}
+
+async function assertNotRecurring(taskId: number) {
+  if (await isRecurring(taskId)) {
+    throw new AppError(
+      'TASK_IS_RECURRING',
+      'Esta acción no está disponible para pendientes recurrentes.',
+    );
+  }
 }
 
 function buildOccurrence(
@@ -80,58 +98,137 @@ async function writeTags<T>(write: () => Promise<T>) {
 }
 
 /** DTOs de una página con una sola consulta de nombres de etiquetas. */
-async function toDtos(userId: number, tasks: TaskWithOccurrence[]) {
+async function toDtos(userId: number, tasks: TaskWithOccurrence[], today: string) {
   const ids = [...new Set(tasks.flatMap((t) => t.taskTags.map((tt) => tt.tagId)))];
   const tags = ids.length ? await tagsService.getOwnedByIds(userId, ids) : [];
-  return tasks.map((t) => toTaskDto(t, tags));
+  const rules = await recurrenceService.findByTaskIds(tasks.map((t) => t.id));
+  for (const t of tasks) {
+    // Una serie terminada no trae ocurrencias desde hoy: se muestra la última (R-06).
+    if (rules.has(t.id) && !t.occurrences.length) {
+      const last = await tasksRepository.lastOccurrence(t.id);
+      if (last) t.occurrences = [last];
+    }
+  }
+  return tasks.map((t) => toTaskDto(t, tags, rules.get(t.id), today));
 }
 
-const toDto = async (userId: number, task: TaskWithOccurrence) =>
-  (await toDtos(userId, [task]))[0]!;
+const toDto = async (userId: number, task: TaskWithOccurrence, today: string) =>
+  (await toDtos(userId, [task], today))[0]!;
+
+/** R-01 y R-02: una serie necesita inicio, no pasado, y un fin posterior al inicio. */
+function assertValidSeriesDates(
+  start: string | null | undefined,
+  end: string | null | undefined,
+  today: string,
+) {
+  const errors = [];
+  if (!start)
+    errors.push({ field: 'scheduledDate', message: 'Una serie necesita fecha de inicio.' });
+  else if (start < today)
+    errors.push({
+      field: 'scheduledDate',
+      message: 'La fecha de inicio no puede ser anterior a hoy.',
+    });
+  if (start && end && end <= start)
+    errors.push({
+      field: 'recurrence.endsBefore',
+      message: 'La fecha de fin debe ser posterior a la de inicio.',
+    });
+  if (errors.length)
+    throw new AppError('VALIDATION_ERROR', 'Revisa los campos marcados.', { errors });
+}
+
+/** Materializa de `fromSeq` hasta el horizonte (R-04); idempotente por `uq_task_occ_sequence`. */
+async function materialize(rule: RecurrenceRule, fromSeq: number, today: string, db?: Db) {
+  const time = timeColumnToString(rule.timeOfDay);
+  const dates = datesUntil(rule, fromSeq, horizonEnd(rule.startsOn, today));
+  const { count } = await tasksRepository.createOccurrences(
+    dates.map(({ sequenceNo, date }) => ({
+      taskId: rule.taskId,
+      recurrenceRuleId: rule.id,
+      sequenceNo,
+      originalDate: stringToDateColumn(date),
+      scheduledDate: stringToDateColumn(date),
+      scheduledTime: rule.timeOfDay,
+      timezone: rule.timezone,
+      scheduledAtUtc: toUtcInstant(date, time, rule.timezone),
+    })),
+    db,
+  );
+  return count;
+}
 
 export const tasksService = {
   async create(userId: number, input: CreateTaskInput) {
     const timezone = await getUserTimezone(userId);
+    const today = todayIn(timezone, clock.now());
+    const { recurrence } = input;
+    if (recurrence) assertValidSeriesDates(input.scheduledDate, recurrence.endsBefore, today);
     const tagIds = input.tagIds ?? [];
     await assertOwnedTags(userId, tagIds);
-    const task = await writeTags(() =>
-      tasksRepository.create({
+    const data = {
+      userId,
+      title: input.title,
+      description: input.description ?? null,
+      priority: input.priority,
+      tagIds,
+    };
+    const date = input.scheduledDate ?? null;
+    const time = input.scheduledTime ?? null;
+    if (!recurrence) {
+      const occurrence = buildOccurrence(date, time, timezone);
+      return toDto(
         userId,
-        title: input.title,
-        description: input.description ?? null,
-        priority: input.priority,
-        tagIds,
-        occurrence: buildOccurrence(
-          input.scheduledDate ?? null,
-          input.scheduledTime ?? null,
+        await writeTags(() => tasksRepository.create({ ...data, occurrence }, today)),
+        today,
+      );
+    }
+
+    // La serie nace completa o no nace: pendiente, regla y ocurrencias en una transacción (R-04).
+    const taskId = await writeTags(() =>
+      runInTransaction(async (tx) => {
+        const task = await tasksRepository.create(data, today, tx);
+        const rule = await recurrenceService.createRule(tx, {
+          taskId: task.id,
+          frequency: recurrence.frequency,
+          startsOn: date!,
+          endsBefore: recurrence.endsBefore ?? null,
+          timeOfDay: time,
           timezone,
-        ),
+        });
+        await materialize(rule, 1, today, tx);
+        return task.id;
       }),
     );
-    return toDto(userId, task);
+    return toDto(userId, (await tasksRepository.findOwned(taskId, userId, today))!, today);
   },
 
   async list(userId: number, query: ListTasksQuery) {
     // Se pide una fila de más para saber si hay otra página.
     const { limit, ...filters } = query;
-    const rows = await tasksRepository.list(userId, filters, limit + 1);
+    const today = todayIn(await getUserTimezone(userId), clock.now());
+    const rows = await tasksRepository.list(userId, filters, limit + 1, today);
     const hasMore = rows.length > limit;
     const page = hasMore ? rows.slice(0, limit) : rows;
     return {
-      items: await toDtos(userId, page),
+      items: await toDtos(userId, page, today),
       nextCursor: hasMore ? String(page[page.length - 1]!.id) : null,
     };
   },
 
   async getOwned(userId: number, taskId: number) {
-    const task = await tasksRepository.findOwned(taskId, userId);
+    const today = todayIn(await getUserTimezone(userId), clock.now());
+    const task = await tasksRepository.findOwned(taskId, userId, today);
     if (!task) throw notFound();
-    return toDto(userId, task);
+    return toDto(userId, task, today);
   },
 
   async update(userId: number, taskId: number, input: UpdateTaskInput) {
-    const current = await tasksRepository.findOwned(taskId, userId);
+    const timezone = await getUserTimezone(userId);
+    const today = todayIn(timezone, clock.now());
+    const current = await tasksRepository.findOwned(taskId, userId, today);
     if (!current) throw notFound();
+    await assertNotRecurring(taskId);
     const occurrence = current.occurrences[0]!;
 
     const currentDate = dateColumnToString(occurrence.scheduledDate);
@@ -168,11 +265,11 @@ export const tasksService = {
       !tagsChanged &&
       !scheduleChanged
     ) {
-      return toDto(userId, current);
+      return toDto(userId, current, today);
     }
 
     const next: OccurrenceData = scheduleChanged
-      ? buildOccurrence(date, time, await getUserTimezone(userId))
+      ? buildOccurrence(date, time, timezone)
       : {
           scheduledDate: occurrence.scheduledDate,
           scheduledTime: occurrence.scheduledTime,
@@ -188,6 +285,7 @@ export const tasksService = {
           taskId,
           { title, description, priority, tagIds: tagsChanged ? input.tagIds : undefined },
           next,
+          today,
         );
         if (scheduleChanged) {
           const occ = task.occurrences[0]!;
@@ -197,23 +295,25 @@ export const tasksService = {
         return task;
       }),
     );
-    return toDto(userId, updated);
+    return toDto(userId, updated, today);
   },
 
   /** Transiciones libres (RN-PEN-2). `completed_at` solo existe mientras está completado. */
   async setStatus(userId: number, taskId: number, status: TaskStatus) {
-    const current = await tasksRepository.findOwned(taskId, userId);
+    const today = todayIn(await getUserTimezone(userId), clock.now());
+    const current = await tasksRepository.findOwned(taskId, userId, today);
     if (!current) throw notFound();
+    await assertNotRecurring(taskId);
     // Mismo estado: no se escribe nada ni se toca updated_at.
-    if (current.occurrences[0]!.status === status) return toDto(userId, current);
+    if (current.occurrences[0]!.status === status) return toDto(userId, current, today);
 
     const completedAt = status === 'completed' ? clock.now() : null;
     const updated = await runInTransaction(async (tx) => {
-      const task = await tasksRepository.updateStatus(tx, taskId, status, completedAt);
+      const task = await tasksRepository.updateStatus(tx, taskId, status, completedAt, today);
       await remindersService.syncOccurrence(tx, taskId, task.occurrences[0]!);
       return task;
     });
-    return toDto(userId, updated);
+    return toDto(userId, updated, today);
   },
 
   /** Interno (worker de avisos): sin comprobar propietario. */
@@ -231,15 +331,20 @@ export const tasksService = {
   },
 
   async getReminders(userId: number, taskId: number) {
-    const task = await tasksRepository.findOwned(taskId, userId);
+    const today = todayIn(await getUserTimezone(userId), clock.now());
+    const task = await tasksRepository.findOwned(taskId, userId, today);
     if (!task) throw notFound();
+    // Los recordatorios de una serie no existen todavía (R-08, R-09).
+    if (await isRecurring(taskId)) return { items: [] };
     return remindersService.listForTask(taskId, task.occurrences[0]!);
   },
 
   /** Conjunto completo (R-03). Recordatorios sin fecha y hora: conflicto de estado, no campo inválido (R-05). */
   async setReminders(userId: number, taskId: number, input: SetRemindersInput) {
-    const task = await tasksRepository.findOwned(taskId, userId);
+    const today = todayIn(await getUserTimezone(userId), clock.now());
+    const task = await tasksRepository.findOwned(taskId, userId, today);
     if (!task) throw notFound();
+    await assertNotRecurring(taskId);
     const occurrence = task.occurrences[0]!;
     if (input.reminders.length && !occurrence.scheduledAtUtc) {
       throw new AppError(
@@ -257,5 +362,23 @@ export const tasksService = {
       ),
     );
     return remindersService.listForTask(taskId, occurrence);
+  },
+
+  /** Worker (R-05): lleva cada serie abierta hasta su horizonte. Todo sale de MySQL, así que es repetible. */
+  async extendRecurrences(now: Date) {
+    let created = 0;
+    for (const rule of await recurrenceService.listOpenRules(now)) {
+      try {
+        const next = (await tasksRepository.lastSequenceNo(rule.taskId)) + 1;
+        created += await materialize(rule, next, todayIn(rule.timezone, now));
+      } catch (err) {
+        // Una serie dañada no debe frenar a las demás.
+        logger.error(
+          { ruleId: rule.id, err: err instanceof Error ? err.message : String(err) },
+          'Extending recurrence failed',
+        );
+      }
+    }
+    return { created };
   },
 };
